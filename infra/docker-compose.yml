@@ -15,8 +15,22 @@ services:
     ports:
       - "6379:6379"
 
-# backend, frontend e worker entram aqui a partir da Etapa 3 do ROADMAP.md,
-# quando já existir código pra buildar.
+  backend:
+    build: ../backend
+    environment:
+      POSTGRES_USER: foodgram
+      POSTGRES_PASSWORD: foodgram
+      POSTGRES_DB: foodgram
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+
+# frontend e worker entram aqui a partir das etapas 6/7 do ROADMAP.md, quando já
+# existir código pra buildar.
 
 volumes:
   postgres_data:

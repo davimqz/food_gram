@@ -1,6 +1,11 @@
 from fastapi import FastAPI
 
+from app.routers import restaurants, users
+
 app = FastAPI(title="food_gram")
+
+app.include_router(users.router)
+app.include_router(restaurants.router)
 
 
 @app.get("/health")

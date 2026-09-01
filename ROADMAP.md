@@ -16,7 +16,7 @@ entregas futuras — não fazem parte do escopo aqui.
   inicial (Alembic). Constraints que já previnem concorrência ruim de cara (UNIQUE em
   like duplicado, por exemplo).
 
-- [ ] **Etapa 3 — Backend: usuários e restaurantes**
+- [x] **Etapa 3 — Backend: usuários e restaurantes**
   FastAPI subindo, CRUD de usuário e restaurante, `GET /restaurants`,
   `GET /restaurants/{id}`. Sem autenticação de verdade ainda — só o suficiente pra ter
   usuário identificável.

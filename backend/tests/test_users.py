@@ -1,0 +1,64 @@
+"""Etapa 3 — cobertura minima do CRUD de usuarios."""
+
+
+async def test_create_and_get_user(client):
+    resp = await client.post(
+        "/users",
+        json={"username": "davi", "email": "davi@test.com", "display_name": "Davi"},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["username"] == "davi"
+
+    resp = await client.get(f"/users/{body['id']}")
+    assert resp.status_code == 200
+    assert resp.json()["email"] == "davi@test.com"
+
+
+async def test_create_user_duplicate_username_conflicts(client):
+    payload = {"username": "dup", "email": "a@test.com", "display_name": "A"}
+    resp = await client.post("/users", json=payload)
+    assert resp.status_code == 201
+
+    payload2 = {"username": "dup", "email": "b@test.com", "display_name": "B"}
+    resp = await client.post("/users", json=payload2)
+    assert resp.status_code == 409
+
+
+async def test_create_user_invalid_email_is_rejected(client):
+    resp = await client.post(
+        "/users",
+        json={"username": "bademail", "email": "not-an-email", "display_name": "X"},
+    )
+    assert resp.status_code == 422
+
+
+async def test_get_user_not_found(client):
+    resp = await client.get("/users/999999")
+    assert resp.status_code == 404
+
+
+async def test_update_user_display_name(client):
+    resp = await client.post(
+        "/users",
+        json={"username": "editme", "email": "editme@test.com", "display_name": "Old"},
+    )
+    user_id = resp.json()["id"]
+
+    resp = await client.patch(f"/users/{user_id}", json={"display_name": "New"})
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "New"
+
+
+async def test_delete_user(client):
+    resp = await client.post(
+        "/users",
+        json={"username": "deleteme", "email": "deleteme@test.com", "display_name": "D"},
+    )
+    user_id = resp.json()["id"]
+
+    resp = await client.delete(f"/users/{user_id}")
+    assert resp.status_code == 204
+
+    resp = await client.get(f"/users/{user_id}")
+    assert resp.status_code == 404
