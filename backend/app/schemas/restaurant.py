@@ -11,6 +11,8 @@ class RestaurantCreate(BaseModel):
 
 
 class RestaurantUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=1, max_length=120)
     cuisine: str | None = Field(default=None, min_length=1, max_length=60)
     price_range: int | None = Field(default=None, ge=1, le=4)

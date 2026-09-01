@@ -3,6 +3,7 @@ concorrência ruim (ver docs/concurrency.md): like duplicado, follow duplicado,
 self-follow e rating fora do intervalo permitido."""
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Follow, Like, Restaurant, Review, User
@@ -69,5 +70,10 @@ async def test_user_can_review_same_restaurant_more_than_once(db_session):
     db_session.add(Review(user_id=user.id, restaurant_id=restaurant.id, rating=5))
     await db_session.flush()
 
-    count = (await db_session.get(Restaurant, restaurant.id)) is not None
-    assert count
+    result = await db_session.execute(
+        select(Review).where(
+            Review.user_id == user.id, Review.restaurant_id == restaurant.id
+        )
+    )
+    ratings = sorted(r.rating for r in result.scalars().all())
+    assert ratings == [4, 5]

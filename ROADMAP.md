@@ -21,7 +21,7 @@ entregas futuras — não fazem parte do escopo aqui.
   `GET /restaurants/{id}`. Sem autenticação de verdade ainda — só o suficiente pra ter
   usuário identificável.
 
-- [ ] **Etapa 4 — Backend: avaliações e diário**
+- [x] **Etapa 4 — Backend: avaliações e diário**
   `POST /reviews`, cálculo de média do restaurante com update atômico
   (`UPDATE ... SET rating = ...`, não ler-calcular-escrever). Diário pessoal
   (`GET /users/{id}/reviews`).

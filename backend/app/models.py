@@ -25,7 +25,9 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    reviews: Mapped[list["Review"]] = relationship(back_populates="user")
+    reviews: Mapped[list["Review"]] = relationship(
+        back_populates="user", passive_deletes=True
+    )
 
 
 class Restaurant(Base):
@@ -42,7 +44,9 @@ class Restaurant(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    reviews: Mapped[list["Review"]] = relationship(back_populates="restaurant")
+    reviews: Mapped[list["Review"]] = relationship(
+        back_populates="restaurant", passive_deletes=True
+    )
 
     __table_args__ = (
         CheckConstraint("price_range BETWEEN 1 AND 4", name="ck_restaurant_price_range"),

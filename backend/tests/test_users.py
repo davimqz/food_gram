@@ -25,6 +25,30 @@ async def test_create_user_duplicate_username_conflicts(client):
     assert resp.status_code == 409
 
 
+async def test_create_user_duplicate_username_case_insensitive_conflicts(client):
+    resp = await client.post(
+        "/users", json={"username": "CaseTest", "email": "case1@test.com", "display_name": "A"}
+    )
+    assert resp.status_code == 201
+    assert resp.json()["username"] == "casetest"
+
+    resp = await client.post(
+        "/users", json={"username": "casetest", "email": "case2@test.com", "display_name": "B"}
+    )
+    assert resp.status_code == 409
+
+
+async def test_update_user_rejects_unknown_field(client):
+    resp = await client.post(
+        "/users",
+        json={"username": "strictpatch", "email": "strictpatch@test.com", "display_name": "S"},
+    )
+    user_id = resp.json()["id"]
+
+    resp = await client.patch(f"/users/{user_id}", json={"username": "hacked"})
+    assert resp.status_code == 422
+
+
 async def test_create_user_invalid_email_is_rejected(client):
     resp = await client.post(
         "/users",

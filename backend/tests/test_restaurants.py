@@ -53,6 +53,17 @@ async def test_update_restaurant(client):
     assert resp.json()["price_range"] == 4
 
 
+async def test_update_restaurant_rejects_unknown_field(client):
+    """rating_avg/rating_count nao sao editaveis por PATCH - so via POST /reviews
+    (Etapa 4), com update atomico. Um campo desconhecido no payload deve ser 422, nao
+    silenciosamente ignorado."""
+    resp = await _create_restaurant(client)
+    restaurant_id = resp.json()["id"]
+
+    resp = await client.patch(f"/restaurants/{restaurant_id}", json={"rating_avg": 5.0})
+    assert resp.status_code == 422
+
+
 async def test_delete_restaurant(client):
     resp = await _create_restaurant(client)
     restaurant_id = resp.json()["id"]
