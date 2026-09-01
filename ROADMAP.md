@@ -7,11 +7,11 @@ do MVP funcionando e concorrência local (likes, reviews, feed) tratada de prop�
 por acidente. Distribuição entre múltiplos nós, deploy e tolerância a falhas ficam para
 entregas futuras — não fazem parte do escopo aqui.
 
-- [ ] **Etapa 1 — Infra base**
+- [x] **Etapa 1 — Infra base**
   `infra/docker-compose.yml` com Postgres e Redis subindo localmente; `.env.example`.
   Sem código de aplicação ainda, só a fundação pra rodar tudo em uma máquina.
 
-- [ ] **Etapa 2 — Modelagem de dados**
+- [x] **Etapa 2 — Modelagem de dados**
   Schema do Postgres: usuários, restaurantes, avaliações, likes, follows, listas. Migração
   inicial (Alembic). Constraints que já previnem concorrência ruim de cara (UNIQUE em
   like duplicado, por exemplo).
