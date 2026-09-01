@@ -1,0 +1,57 @@
+# Roadmap
+
+## Entrega 1 — Arquitetura + protótipo single-node com concorrência local
+
+Escopo desta entrega: sistema rodando em uma máquina só (Docker Compose), com os 5 fluxos
+do MVP funcionando e concorrência local (likes, reviews, feed) tratada de propósito, não
+por acidente. Distribuição entre múltiplos nós, deploy e tolerância a falhas ficam para
+entregas futuras — não fazem parte do escopo aqui.
+
+- [ ] **Etapa 1 — Infra base**
+  `infra/docker-compose.yml` com Postgres e Redis subindo localmente; `.env.example`.
+  Sem código de aplicação ainda, só a fundação pra rodar tudo em uma máquina.
+
+- [ ] **Etapa 2 — Modelagem de dados**
+  Schema do Postgres: usuários, restaurantes, avaliações, likes, follows, listas. Migração
+  inicial (Alembic). Constraints que já previnem concorrência ruim de cara (UNIQUE em
+  like duplicado, por exemplo).
+
+- [ ] **Etapa 3 — Backend: usuários e restaurantes**
+  FastAPI subindo, CRUD de usuário e restaurante, `GET /restaurants`,
+  `GET /restaurants/{id}`. Sem autenticação de verdade ainda — só o suficiente pra ter
+  usuário identificável.
+
+- [ ] **Etapa 4 — Backend: avaliações e diário**
+  `POST /reviews`, cálculo de média do restaurante com update atômico
+  (`UPDATE ... SET rating = ...`, não ler-calcular-escrever). Diário pessoal
+  (`GET /users/{id}/reviews`).
+
+- [ ] **Etapa 5 — Social: follow, like, feed**
+  `POST /follow`, `POST /restaurants/{id}/like` com UNIQUE constraint contra clique
+  duplo, `GET /users/{id}/feed`. Ponto central de concorrência da entrega — like
+  concorrente é o caso que vai para a demonstração.
+
+- [ ] **Etapa 6 — Frontend mínimo**
+  Next.js consumindo os endpoints acima: login simples, lista de restaurantes, tela de
+  avaliação, feed. Sem preocupação visual além do funcional — a entrega é sobre
+  arquitetura e concorrência, não design.
+
+- [ ] **Etapa 7 — Recommendation Engine v1**
+  Score determinístico (ver `docs/architecture.md`) rodando como worker separado,
+  disparado via fila Redis depois de cada avaliação nova. `GET /recommendations`.
+
+- [ ] **Etapa 8 — Concorrência: demonstração e correção**
+  Script Locust simulando likes simultâneos: versão insegura (read-modify-write) vs.
+  versão corrigida (update atômico + UNIQUE constraint). Métricas antes/depois.
+
+- [ ] **Etapa 9 — Testes de carga e fechamento da entrega**
+  Locust cobrindo os 5 fluxos com dezenas/centenas de usuários simulados. Documentar
+  resultados em `docs/concurrency.md`. Revisão final de `docs/` + `ai-log/` antes de
+  entregar.
+
+## Depois da Entrega 1 (não escopo agora)
+
+Fica registrado aqui só pra não esquecer, mas nada disso entra antes da Entrega 1 fechar:
+distribuir os workers em mais de um nó, deploy real (não só Docker Compose local),
+tolerância a falhas (o que acontece se um worker cai no meio de um job), Taste Match e
+compatibilidade entre usuários, listas compartilháveis.
