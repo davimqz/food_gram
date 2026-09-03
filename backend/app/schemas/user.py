@@ -7,6 +7,7 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9_]+$")
     email: EmailStr
     display_name: str = Field(min_length=1, max_length=80)
+    home_neighborhood: str | None = Field(default=None, min_length=1, max_length=80)
 
     @field_validator("username")
     @classmethod
@@ -25,6 +26,7 @@ class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    home_neighborhood: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 class UserRead(BaseModel):
@@ -34,4 +36,5 @@ class UserRead(BaseModel):
     username: str
     email: EmailStr
     display_name: str
+    home_neighborhood: str | None
     created_at: datetime

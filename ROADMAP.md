@@ -39,9 +39,11 @@ entregas futuras — não fazem parte do escopo aqui.
   leituras usam Server Components e mutações usam Server Actions. A interface possui
   estados de erro/vazio/loading e um fluxo Playwright fim a fim.
 
-- [ ] **Etapa 7 — Recommendation Engine v1**
+- [x] **Etapa 7 — Recommendation Engine v1**
   Score determinístico (ver `docs/architecture.md`) rodando como worker separado,
-  disparado via fila Redis depois de cada avaliação nova. `GET /recommendations`.
+  disparado via Redis Stream depois de cada avaliação nova. A review e o evento usam
+  outbox transacional; processamento é idempotente, recupera mensagens abandonadas e
+  possui retry/dead-letter. `GET /recommendations` lê o ranking persistido.
 
 - [ ] **Etapa 8 — Concorrência: demonstração e correção**
   Script Locust simulando likes simultâneos: versão insegura (read-modify-write) vs.

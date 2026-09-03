@@ -33,11 +33,15 @@ services:
       POSTGRES_DB: foodgram
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -50,6 +54,26 @@ services:
       timeout: 5s
       retries: 10
 
+  worker:
+    build: ../backend
+    command: ["python", "-m", "app.worker.recommendations"]
+    environment:
+      POSTGRES_USER: foodgram
+      POSTGRES_PASSWORD: foodgram
+      POSTGRES_DB: foodgram
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RECOMMENDATION_WORKER_CONCURRENCY: 4
+      RECOMMENDATION_MAX_RETRIES: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   frontend:
     build: ../frontend
     environment:
@@ -57,14 +81,13 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-# worker entra aqui na etapa 7 do ROADMAP.md.
 
 volumes:
   postgres_data:

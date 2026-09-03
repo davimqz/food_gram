@@ -6,7 +6,8 @@ bem avaliado", é "restaurante que você provavelmente vai gostar").
 
 Projeto acadêmico de sistemas distribuídos. **Entrega 1**: arquitetura + protótipo
 single-node com concorrência local (ver `ROADMAP.md`). O backend atual cobre usuários,
-restaurantes, avaliações/diário, follow, likes de restaurantes e feed social.
+restaurantes, avaliações/diário, follow, likes de restaurantes, feed social e
+recomendações assíncronas explicáveis.
 
 ## Onde procurar o quê
 
@@ -24,4 +25,9 @@ docker compose -f infra/docker-compose.yml up --build
 ```
 
 Isso levanta Postgres (`localhost:5432`), Redis (`localhost:6379`), FastAPI
-(`localhost:8000`) e Next.js (`localhost:3000`). O worker entra na etapa 7.
+(`localhost:8000`), Next.js (`localhost:3000`) e o worker de recomendações. Antes da
+primeira subida (ou depois de atualizar o código), aplique as migrações:
+
+```bash
+cd backend && .venv/bin/alembic upgrade head
+```

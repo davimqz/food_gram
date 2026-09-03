@@ -41,6 +41,8 @@ jobs:
       POSTGRES_DB: foodgram_test
       POSTGRES_HOST: localhost
       POSTGRES_PORT: 5432
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
 
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +128,8 @@ jobs:
       POSTGRES_HOST: localhost
       POSTGRES_PORT: 5432
       BACKEND_INTERNAL_URL: http://127.0.0.1:8000
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -150,6 +154,8 @@ jobs:
           cd backend
           uvicorn app.main:app --host 127.0.0.1 --port 8000 &
           backend_pid=$!
-          trap 'kill "$backend_pid"' EXIT
+          python -m app.worker.recommendations &
+          worker_pid=$!
+          trap 'kill "$backend_pid" "$worker_pid"' EXIT
           cd ../frontend
           npm run test:e2e

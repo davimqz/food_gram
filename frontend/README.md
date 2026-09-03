@@ -13,4 +13,5 @@ BACKEND_INTERNAL_URL=http://localhost:8000 npm run dev
 ```
 
 Acesse `http://localhost:3000`. Rode `npm run verify` para lint, tipos, testes e build;
-`npm run test:e2e` executa o fluxo completo com Playwright e exige o backend.
+`npm run test:e2e` executa o fluxo completo com Playwright e exige backend, Redis e o
+worker para validar também a recomendação eventual.

@@ -29,6 +29,8 @@ h2 { margin: .25rem 0; }
 .metrics dd { margin: 0; font-weight: 800; }
 .metrics.large dd { font-size: 1.5rem; }
 .feed { display: grid; gap: 1rem; }
+.recommendation { display: grid; gap: .5rem; }
+.recommendation > p { margin: 0 .5rem 1rem; }
 .rating { color: var(--accent); letter-spacing: .1em; }
 .error { color: #9f1d1d; font-weight: 700; }
 .empty { border: 1px dashed var(--line); padding: 2rem; text-align: center; color: var(--muted); }

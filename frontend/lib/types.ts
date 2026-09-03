@@ -3,6 +3,7 @@ export type User = {
   username: string;
   email: string;
   display_name: string;
+  home_neighborhood: string | null;
   created_at: string;
 };
 
@@ -12,6 +13,7 @@ export type Restaurant = {
   cuisine: string;
   price_range: number;
   address: string;
+  neighborhood: string | null;
   rating_avg: number;
   rating_count: number;
   like_count: number;
@@ -34,3 +36,17 @@ export type FeedItem = {
 };
 
 export type ActionState = { error: string | null };
+
+export type RecommendationItem = {
+  restaurant: Restaurant;
+  total_score: number;
+  factors: Record<string, number>;
+  contributions: Record<string, number>;
+  explanation: string;
+};
+
+export type RecommendationResponse = {
+  status: "ready" | "pending";
+  generated_at: string | null;
+  items: RecommendationItem[];
+};

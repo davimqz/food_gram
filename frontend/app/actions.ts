@@ -47,6 +47,7 @@ export async function signupAction(
       username: requiredText(formData, "username"),
       email: requiredText(formData, "email"),
       display_name: requiredText(formData, "display_name"),
+      home_neighborhood: requiredText(formData, "home_neighborhood") || null,
     });
     await setDemoUserId(user.id);
   } catch (error) {
@@ -83,6 +84,7 @@ export async function reviewAction(
   }
   revalidatePath(`/restaurants/${restaurantId}`);
   revalidatePath("/feed");
+  revalidatePath("/recommendations");
   return { error: null };
 }
 

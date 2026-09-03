@@ -26,6 +26,7 @@ export default async function RootLayout({
             <nav aria-label="Navegação principal">
               <Link href="/restaurants">Restaurantes</Link>
               <Link href="/feed">Feed</Link>
+              <Link href="/recommendations">Recomendações</Link>
               <form action={logoutAction}>
                 <button className="link-button">Sair</button>
               </form>

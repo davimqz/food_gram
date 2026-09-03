@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.models import Restaurant, Review, User
+from app.models import OutboxEvent, Restaurant, Review, User
 from app.schemas.review import ReviewCreate, ReviewRead
 
 router = APIRouter(tags=["reviews"])
@@ -35,6 +35,18 @@ async def create_review(
         text=payload.text,
     )
     session.add(review)
+    await session.flush()
+    session.add(
+        OutboxEvent(
+            event_type="review.created",
+            aggregate_id=review.id,
+            payload={
+                "review_id": review.id,
+                "user_id": payload.user_id,
+                "restaurant_id": payload.restaurant_id,
+            },
+        )
+    )
 
     # Update atomico: a nova media eh calculada em cima do valor atual da linha no
     # banco (rating_avg, rating_count), num unico UPDATE. Nao ha ciclo

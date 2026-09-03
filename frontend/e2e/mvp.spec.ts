@@ -7,6 +7,7 @@ test("signup, follow, review, like and feed", async ({ page, request }) => {
   const viewer = `viewer_${suffix}`;
   const friend = `friend_${suffix}`;
   let restaurantId: number | undefined;
+  let candidateId: number | undefined;
   let friendId: number | undefined;
   let viewerId: number | undefined;
 
@@ -22,6 +23,18 @@ test("signup, follow, review, like and feed", async ({ page, request }) => {
     expect(restaurantResponse.ok()).toBeTruthy();
     const restaurant = await restaurantResponse.json();
     restaurantId = restaurant.id;
+
+    const candidateResponse = await request.post(`${backend}/restaurants`, {
+      data: {
+        name: `Recomendado ${suffix}`,
+        cuisine: "regional",
+        price_range: 2,
+        address: "Rua Recomendação",
+        neighborhood: "Centro",
+      },
+    });
+    expect(candidateResponse.ok()).toBeTruthy();
+    candidateId = (await candidateResponse.json()).id;
 
     const friendResponse = await request.post(`${backend}/users`, {
       data: { username: friend, email: `${friend}@test.com`, display_name: "Friend" },
@@ -61,9 +74,30 @@ test("signup, follow, review, like and feed", async ({ page, request }) => {
     await page.getByRole("button", { name: "Seguir" }).click();
     await expect(page.getByText("Excelente")).toBeVisible();
     await expect(page.getByText("Muito bom")).toBeVisible();
+    await page.getByRole("link", { name: "Recomendações" }).click();
+    await expect(page).toHaveURL(/\/recommendations$/);
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(
+            `${backend}/recommendations?user_id=${viewerId}`,
+          );
+          const body = await response.json();
+          return body.items.some(
+            (item: { restaurant: { id: number } }) => item.restaurant.id === candidateId,
+          );
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+    await page.reload();
+    await expect(page.getByRole("link", { name: `Recomendado ${suffix}` })).toBeVisible();
   } finally {
     if (restaurantId !== undefined) {
       await request.delete(`${backend}/restaurants/${restaurantId}`);
+    }
+    if (candidateId !== undefined) {
+      await request.delete(`${backend}/restaurants/${candidateId}`);
     }
     if (friendId !== undefined) {
       await request.delete(`${backend}/users/${friendId}`);

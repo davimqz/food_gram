@@ -1,4 +1,9 @@
-import type { FeedItem, Restaurant, User } from "@/lib/types";
+import type {
+  FeedItem,
+  RecommendationResponse,
+  Restaurant,
+  User,
+} from "@/lib/types";
 
 const backendUrl = process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:8000";
 
@@ -33,7 +38,12 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   getUserByUsername: (username: string) =>
     apiRequest<User>(`/users/by-username/${encodeURIComponent(username)}`),
-  createUser: (payload: { username: string; email: string; display_name: string }) =>
+  createUser: (payload: {
+    username: string;
+    email: string;
+    display_name: string;
+    home_neighborhood: string | null;
+  }) =>
     apiRequest<User>("/users", { method: "POST", body: JSON.stringify(payload) }),
   listRestaurants: () => apiRequest<Restaurant[]>("/restaurants"),
   getRestaurant: (id: number) => apiRequest<Restaurant>(`/restaurants/${id}`),
@@ -54,4 +64,6 @@ export const api = {
       body: JSON.stringify({ follower_id: followerId, followee_id: followeeId }),
     }),
   getFeed: (userId: number) => apiRequest<FeedItem[]>(`/users/${userId}/feed`),
+  getRecommendations: (userId: number) =>
+    apiRequest<RecommendationResponse>(`/recommendations?user_id=${userId}`),
 };

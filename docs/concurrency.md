@@ -11,10 +11,9 @@ de entrega futura.
 | Duas avaliações simultâneas no mesmo restaurante | média calculada errada | transaction + update atômico |
 | Muitos likes simultâneos no mesmo restaurante | contador perdido (lost update) | `UPDATE ... SET like_count = like_count + 1` |
 | Duplo clique em like | like duplicado | UNIQUE constraint (`user_id, restaurant_id`) |
-| Atualização do feed | eventos chegando fora de ordem | fila (ordem de processamento garantida por worker) |
-| Ranking sendo recalculado enquanto é lido | leitura de dado inconsistente | transaction/snapshot |
+| Atualização da recomendação | entrega duplicada ou worker cair antes do ACK | outbox + job idempotente + `XAUTOCLAIM` |
+| Rankings globais recalculados juntos | deletes/inserts concorrentes | advisory lock transacional |
 | Vários pedidos de recomendação ao mesmo tempo | fila/worker sobrecarregado | worker pool com concorrência limitada |
-| Duas edições simultâneas do mesmo perfil | lost update | optimistic locking (coluna `version`) |
 | Mesmo job de recomendação disparado duas vezes | processamento duplicado | idempotency key por job |
 
 ## Caso central da demonstração: likes concorrentes
@@ -39,7 +38,7 @@ WHERE id = :restaurant_id;
 ```
 
 Plano de demonstração (Etapa 8 do roadmap): disparar N requisições simultâneas de like
-contra a mesma review com Locust, uma vez na versão insegura e outra na corrigida, e
+contra o mesmo restaurante com Locust, uma vez na versão insegura e outra na corrigida, e
 comparar o contador final esperado vs. obtido.
 
 | Versão | Esperado | Obtido |
@@ -47,12 +46,14 @@ comparar o contador final esperado vs. obtido.
 | Insegura (read-modify-write) | preencher após rodar | preencher após rodar |
 | Corrigida (update atômico) | preencher após rodar | preencher após rodar |
 
-## Recomendação: paralelizar o que é independente
+## Recomendação: concorrência limitada e commit antes do ACK
 
-Montar uma recomendação depende de três buscas que não dependem entre si (preferências do
-usuário, avaliações de amigos, catálogo de restaurantes candidatos). Em vez de rodar uma
-depois da outra, elas são disparadas em paralelo (`asyncio.gather` no FastAPI/worker) e só
-depois combinadas no cálculo do score.
+O consumidor aceita quatro jobs em voo por padrão. Como cada evento substitui o ranking
+de todos os usuários, a região de recomputação é serializada por um advisory lock do
+PostgreSQL; relay e leitura do stream continuam concorrentes. O `XACK` acontece somente
+após o commit de recomendações e de `processed_jobs`. Se o processo cair antes do ACK,
+outro consumidor recupera a mensagem após 60 segundos e o job idempotente evita repetir
+efeitos.
 
 ## Metas de teste de carga (Etapa 9)
 

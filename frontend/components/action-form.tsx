@@ -43,6 +43,13 @@ export function SignupForm({ action }: { action: Action }) {
       />
       <label htmlFor="signup-email">E-mail</label>
       <input id="signup-email" name="email" type="email" required autoComplete="email" />
+      <label htmlFor="signup-neighborhood">Bairro (opcional)</label>
+      <input
+        id="signup-neighborhood"
+        name="home_neighborhood"
+        maxLength={80}
+        autoComplete="address-level3"
+      />
       <ErrorMessage error={state.error} />
       <button disabled={pending}>{pending ? "Criando..." : "Criar e entrar"}</button>
     </form>
