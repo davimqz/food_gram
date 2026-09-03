@@ -74,6 +74,23 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  unsafe-demo:
+    profiles: ["unsafe-demo"]
+    build: ../backend
+    command: ["uvicorn", "unsafe_demo.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      POSTGRES_USER: foodgram
+      POSTGRES_PASSWORD: foodgram
+      POSTGRES_DB: foodgram
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      UNSAFE_DEMO_EXPECTED_USERS: ${UNSAFE_DEMO_EXPECTED_USERS:-0}
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   frontend:
     build: ../frontend
     environment:

@@ -41,10 +41,18 @@ Plano de demonstração (Etapa 8 do roadmap): disparar N requisições simultân
 contra o mesmo restaurante com Locust, uma vez na versão insegura e outra na corrigida, e
 comparar o contador final esperado vs. obtido.
 
-| Versão | Esperado | Obtido |
-|---|---:|---:|
-| Insegura (read-modify-write) | preencher após rodar | preencher após rodar |
-| Corrigida (update atômico) | preencher após rodar | preencher após rodar |
+Medição executada localmente em 03/09/2026 com 20 usuários distintos, uma requisição por
+usuário, PostgreSQL e FastAPI em containers locais. O executor validou também a contagem
+das linhas `likes` no banco e removeu os dados efêmeros ao terminar.
+
+| Versão | Esperado | Contador obtido | Linhas únicas | Falhas | Throughput | p50 / p95 / p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| Insegura (read-modify-write) | 20 | 1 | 20 | 0 | 28,59 req/s | 680 / 690 / 690 ms |
+| Corrigida (update atômico + UNIQUE) | 20 | 20 | 20 | 0 | 40,95 req/s | 470 / 480 / 480 ms |
+
+O resultado inseguro confirma o lost update: a constraint preserva as 20 linhas, mas as
+requisições escrevem repetidamente o mesmo valor lido. A rota de produção incrementa o
+contador no banco e conserva as duas invariantes.
 
 ## Recomendação: concorrência limitada e commit antes do ACK
 

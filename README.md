@@ -14,6 +14,7 @@ recomendações assíncronas explicáveis.
 - `ROADMAP.md` — etapas da Entrega 1, o que já está feito e o que falta.
 - `docs/architecture.md` — diagrama, componentes e por que cada tecnologia foi escolhida.
 - `docs/concurrency.md` — onde a concorrência local aparece e como é tratada.
+- `loadtest/README.md` — demonstração Locust reproduzível do lost update e da correção.
 - `docs/communication.md` — REST síncrono vs. fila assíncrona, e por quê.
 - `ai-log/` — diário de uso de IA por etapa (prompts, decisões aceitas/rejeitadas,
   justificativa). Ver `ai-log/README.md` para a convenção e o contexto da disciplina.

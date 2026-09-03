@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     recommendation_consumer_group: str = "recommendation-workers"
     recommendation_worker_concurrency: int = 4
     recommendation_max_retries: int = 5
+    unsafe_demo_expected_users: int = 0
 
     @property
     def database_url(self) -> str:

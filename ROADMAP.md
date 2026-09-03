@@ -45,9 +45,10 @@ entregas futuras — não fazem parte do escopo aqui.
   outbox transacional; processamento é idempotente, recupera mensagens abandonadas e
   possui retry/dead-letter. `GET /recommendations` lê o ranking persistido.
 
-- [ ] **Etapa 8 — Concorrência: demonstração e correção**
-  Script Locust simulando likes simultâneos: versão insegura (read-modify-write) vs.
-  versão corrigida (update atômico + UNIQUE constraint). Métricas antes/depois.
+- [x] **Etapa 8 — Concorrência: demonstração e correção**
+  Script Locust simula likes simultâneos contra serviço inseguro isolado (perfil
+  `unsafe-demo`) e a rota corrigida. A medição local com 20 usuários observou contador
+  `1` vs. `20`, mantendo 20 linhas únicas nos dois casos; ver `docs/concurrency.md`.
 
 - [ ] **Etapa 9 — Testes de carga e fechamento da entrega**
   Locust cobrindo os 5 fluxos com dezenas/centenas de usuários simulados. Documentar
