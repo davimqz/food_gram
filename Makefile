@@ -6,7 +6,7 @@ PIP_AUDIT := backend/.venv/bin/pip-audit
 PYTEST := backend/.venv/bin/pytest
 ALEMBIC := backend/.venv/bin/alembic
 
-.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend
+.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend verify-frontend verify
 
 bootstrap-backend:
 	python3 -m venv backend/.venv
@@ -31,3 +31,10 @@ migration-check:
 	cd backend && ../$(ALEMBIC) check
 
 verify-backend: lint-backend typecheck-backend migration-check test-backend security-backend
+
+verify-frontend:
+	docker run --rm --user "$$(id -u):$$(id -g)" -e npm_config_cache=/tmp/npm-cache -e NEXT_TELEMETRY_DISABLED=1 -v "$(CURDIR)/frontend:/app" -w /app node:22-alpine npm ci
+	docker run --rm --user "$$(id -u):$$(id -g)" -e npm_config_cache=/tmp/npm-cache -e NEXT_TELEMETRY_DISABLED=1 -v "$(CURDIR)/frontend:/app" -w /app node:22-alpine npm run verify
+	docker run --rm --user "$$(id -u):$$(id -g)" -e npm_config_cache=/tmp/npm-cache -v "$(CURDIR)/frontend:/app" -w /app node:22-alpine npm audit --omit=dev --audit-level=high
+
+verify: verify-backend verify-frontend

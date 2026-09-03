@@ -23,5 +23,5 @@ restaurantes, avaliações/diário, follow, likes de restaurantes e feed social.
 docker compose -f infra/docker-compose.yml up --build
 ```
 
-Isso levanta Postgres (`localhost:5432`), Redis (`localhost:6379`) e FastAPI
-(`localhost:8000`). Frontend e worker entram nas etapas 6 e 7.
+Isso levanta Postgres (`localhost:5432`), Redis (`localhost:6379`), FastAPI
+(`localhost:8000`) e Next.js (`localhost:3000`). O worker entra na etapa 7.

@@ -33,10 +33,11 @@ entregas futuras — não fazem parte do escopo aqui.
   idempotentes; o contador de likes usa update atômico e foi validado com requisições
   concorrentes de usuários distintos e do mesmo usuário.
 
-- [ ] **Etapa 6 — Frontend mínimo**
+- [x] **Etapa 6 — Frontend mínimo**
   Next.js consumindo os endpoints acima: login simples, lista de restaurantes, tela de
-  avaliação, feed. Sem preocupação visual além do funcional — a entrega é sobre
-  arquitetura e concorrência, não design.
+  avaliação, feed. O login é uma seleção de identidade explicitamente não autenticada;
+  leituras usam Server Components e mutações usam Server Actions. A interface possui
+  estados de erro/vazio/loading e um fluxo Playwright fim a fim.
 
 - [ ] **Etapa 7 — Recommendation Engine v1**
   Score determinístico (ver `docs/architecture.md`) rodando como worker separado,
