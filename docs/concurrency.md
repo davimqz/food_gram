@@ -9,8 +9,8 @@ de entrega futura.
 | Situação | Problema se ignorado | Estratégia |
 |---|---|---|
 | Duas avaliações simultâneas no mesmo restaurante | média calculada errada | transaction + update atômico |
-| Muitos likes simultâneos no mesmo restaurante/review | contador perdido (lost update) | `UPDATE ... SET likes = likes + 1` |
-| Duplo clique em like | like duplicado | UNIQUE constraint (`user_id, target_id`) |
+| Muitos likes simultâneos no mesmo restaurante | contador perdido (lost update) | `UPDATE ... SET like_count = like_count + 1` |
+| Duplo clique em like | like duplicado | UNIQUE constraint (`user_id, restaurant_id`) |
 | Atualização do feed | eventos chegando fora de ordem | fila (ordem de processamento garantida por worker) |
 | Ranking sendo recalculado enquanto é lido | leitura de dado inconsistente | transaction/snapshot |
 | Vários pedidos de recomendação ao mesmo tempo | fila/worker sobrecarregado | worker pool com concorrência limitada |
@@ -28,13 +28,14 @@ Thread A escreve 101   Thread B escreve 101
 Resultado: 101 (errado — deveriam ser 102)
 ```
 
-Corrigido com update atômico direto no banco, sem passar pelo ciclo
+Likes nesta entrega pertencem a restaurantes, conforme o schema e o `ROADMAP.md`.
+Corrigido com insert idempotente e update atômico direto no banco, sem passar pelo ciclo
 ler → somar → escrever na aplicação:
 
 ```sql
-UPDATE reviews
-SET likes = likes + 1
-WHERE id = :review_id;
+UPDATE restaurants
+SET like_count = like_count + 1
+WHERE id = :restaurant_id;
 ```
 
 Plano de demonstração (Etapa 8 do roadmap): disparar N requisições simultâneas de like

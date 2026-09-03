@@ -5,7 +5,8 @@ visitas, listas, feed social e um Recommendation Engine próprio (não é "resta
 bem avaliado", é "restaurante que você provavelmente vai gostar").
 
 Projeto acadêmico de sistemas distribuídos. **Entrega 1**: arquitetura + protótipo
-single-node com concorrência local (ver `ROADMAP.md`).
+single-node com concorrência local (ver `ROADMAP.md`). O backend atual cobre usuários,
+restaurantes, avaliações/diário, follow, likes de restaurantes e feed social.
 
 ## Onde procurar o quê
 
@@ -18,13 +19,9 @@ single-node com concorrência local (ver `ROADMAP.md`).
 
 ## Rodando localmente
 
-Ainda no início do roadmap — por enquanto só a infra local sobe:
-
 ```bash
-cd infra
-docker compose up
+docker compose -f infra/docker-compose.yml up --build
 ```
 
-Isso levanta Postgres (`localhost:5432`) e Redis (`localhost:6379`). Backend, worker e
-frontend entram no `docker-compose.yml` a partir da Etapa 3 do roadmap, quando já
-existir código pra rodar.
+Isso levanta Postgres (`localhost:5432`), Redis (`localhost:6379`) e FastAPI
+(`localhost:8000`). Frontend e worker entram nas etapas 6 e 7.

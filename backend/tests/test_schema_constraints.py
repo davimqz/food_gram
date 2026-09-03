@@ -10,7 +10,9 @@ from app.models import Follow, Like, Restaurant, Review, User
 
 
 async def _make_user(session, suffix: str) -> User:
-    user = User(username=f"user_{suffix}", email=f"{suffix}@test.com", display_name="Test")
+    user = User(
+        username=f"user_{suffix}", email=f"{suffix}@test.com", display_name="Test"
+    )
     session.add(user)
     await session.flush()
     return user
@@ -18,7 +20,10 @@ async def _make_user(session, suffix: str) -> User:
 
 async def _make_restaurant(session, suffix: str) -> Restaurant:
     restaurant = Restaurant(
-        name=f"Restaurant {suffix}", cuisine="italiana", price_range=2, address="Rua X, 1"
+        name=f"Restaurant {suffix}",
+        cuisine="italiana",
+        price_range=2,
+        address="Rua X, 1",
     )
     session.add(restaurant)
     await session.flush()
@@ -58,6 +63,14 @@ async def test_review_rating_out_of_range_is_rejected(db_session):
     user = await _make_user(db_session, "rating")
     restaurant = await _make_restaurant(db_session, "rating")
     db_session.add(Review(user_id=user.id, restaurant_id=restaurant.id, rating=6))
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+
+
+async def test_restaurant_like_count_cannot_be_negative(db_session):
+    restaurant = await _make_restaurant(db_session, "negative_likes")
+    restaurant.like_count = -1
+
     with pytest.raises(IntegrityError):
         await db_session.flush()
 

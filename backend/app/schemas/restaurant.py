@@ -29,4 +29,5 @@ class RestaurantRead(BaseModel):
     address: str
     rating_avg: float
     rating_count: int
+    like_count: int
     created_at: datetime

@@ -26,10 +26,12 @@ entregas futuras — não fazem parte do escopo aqui.
   (`UPDATE ... SET rating = ...`, não ler-calcular-escrever). Diário pessoal
   (`GET /users/{id}/reviews`).
 
-- [ ] **Etapa 5 — Social: follow, like, feed**
+- [x] **Etapa 5 — Social: follow, like, feed**
   `POST /follow`, `POST /restaurants/{id}/like` com UNIQUE constraint contra clique
   duplo, `GET /users/{id}/feed`. Ponto central de concorrência da entrega — like
-  concorrente é o caso que vai para a demonstração.
+  concorrente é o caso que vai para a demonstração. Operações de follow/like são
+  idempotentes; o contador de likes usa update atômico e foi validado com requisições
+  concorrentes de usuários distintos e do mesmo usuário.
 
 - [ ] **Etapa 6 — Frontend mínimo**
   Next.js consumindo os endpoints acima: login simples, lista de restaurantes, tela de

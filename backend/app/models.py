@@ -40,6 +40,7 @@ class Restaurant(Base):
     address: Mapped[str] = mapped_column(String(255))
     rating_avg: Mapped[float] = mapped_column(Numeric(3, 2), default=0)
     rating_count: Mapped[int] = mapped_column(default=0)
+    like_count: Mapped[int] = mapped_column(default=0, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -49,8 +50,11 @@ class Restaurant(Base):
     )
 
     __table_args__ = (
-        CheckConstraint("price_range BETWEEN 1 AND 4", name="ck_restaurant_price_range"),
+        CheckConstraint(
+            "price_range BETWEEN 1 AND 4", name="ck_restaurant_price_range"
+        ),
         CheckConstraint("rating_count >= 0", name="ck_restaurant_rating_count"),
+        CheckConstraint("like_count >= 0", name="ck_restaurant_like_count"),
     )
 
 
@@ -75,7 +79,9 @@ class Review(Base):
     user: Mapped["User"] = relationship(back_populates="reviews")
     restaurant: Mapped["Restaurant"] = relationship(back_populates="reviews")
 
-    __table_args__ = (CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),)
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),
+    )
 
 
 class Like(Base):

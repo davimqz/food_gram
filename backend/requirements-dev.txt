@@ -1,0 +1,9 @@
+-r requirements.txt
+
+bandit
+httpx
+mypy
+pip-audit
+pytest
+pytest-asyncio
+ruff

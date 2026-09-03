@@ -43,6 +43,10 @@ Feed Ranking  Recomendação
 Isso evita que o usuário fique esperando um recálculo de ranking só para saber que a
 avaliação dele foi salva.
 
+Na Etapa 5, o feed ainda é montado sob demanda com uma consulta SQL única sobre as
+avaliações do próprio usuário e das pessoas seguidas. Materialização assíncrona do feed é
+uma evolução futura; a fila entra primeiro na Etapa 7 para recomendações.
+
 ## Síncrono vs. assíncrono
 
 **Síncrono** (usuário espera resposta): criar avaliação, consultar restaurante, curtir,

@@ -5,8 +5,3 @@ asyncpg
 alembic
 pydantic[email]
 pydantic-settings
-
-# dev / testes
-pytest
-pytest-asyncio
-httpx
