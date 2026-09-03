@@ -35,6 +35,10 @@ Tudo isso roda em uma máquina só via Docker Compose (`infra/docker-compose.yml
 nenhuma distribuição real ainda. É intencional: a Entrega 1 é sobre provar que a
 arquitetura e a concorrência local funcionam antes de espalhar isso em mais de um nó.
 
+Os riscos e limitações conhecidos estão consolidados em [`risks.md`](risks.md), incluindo
+a identidade de demonstração, o gargalo potencial de recomputação global e os limites
+dos testes locais.
+
 ## Por que cada peça
 
 - **Next.js**: só precisa consumir REST e renderizar telas simples (lista, avaliação,

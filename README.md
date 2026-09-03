@@ -20,6 +20,7 @@ usuários e o worker não é um sistema distribuído tolerante a falhas.
 - `docs/concurrency.md` — onde a concorrência local aparece e como é tratada.
 - `loadtest/README.md` — demonstração Locust reproduzível do lost update e da correção.
 - `docs/communication.md` — REST síncrono vs. fila assíncrona, e por quê.
+- `docs/risks.md` — riscos técnicos identificados, evidências e próximos passos.
 - `ai-log/` — diário de uso de IA por etapa (prompts, decisões aceitas/rejeitadas,
   justificativa). Ver `ai-log/README.md` para a convenção e o contexto da disciplina.
 
