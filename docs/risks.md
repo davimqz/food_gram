@@ -1,0 +1,100 @@
+# Registro de riscos
+
+Este documento registra os riscos técnicos identificados na revisão das etapas 1–9.
+O escopo atual é a Entrega 1: execução local, single-node, com identidade de
+demonstração. Severidade indica o impacto caso o risco se materialize; não é uma
+afirmação de que o sistema esteja falhando hoje.
+
+## Riscos altos
+
+### R1 — Identidade de demonstração não é autenticação
+
+- **Evidência:** as rotas recebem `user_id` diretamente e o frontend usa apenas um
+  cookie HttpOnly baseado em username (`backend/app/routers/*.py`, `frontend/lib/session.ts`).
+- **Impacto:** qualquer cliente que conheça um ID pode agir em nome de outro usuário.
+- **Mitigação atual:** limitação explicitamente documentada; recurso tratado como demo local.
+- **Próximo passo:** adicionar autenticação real, autorização por recurso, expiração e
+  rotação de sessão antes de qualquer exposição pública.
+- **Status:** aceito para a Entrega 1; bloqueante para produção.
+
+### R2 — Arquitetura single-node
+
+- **Evidência:** PostgreSQL, Redis, API, frontend e worker rodam em um único Compose
+  (`docs/architecture.md`, `infra/docker-compose.yml`).
+- **Impacto:** falha da máquina interrompe todo o serviço; não há failover distribuído.
+- **Mitigação atual:** escopo limitado e critérios de carga declarados como locais.
+- **Próximo passo:** definir deployment multi-instância, HA, backups e testes de recuperação.
+- **Status:** aceito para a Entrega 1.
+
+### R3 — Recomputação global pode virar gargalo
+
+- **Evidência:** cada `review.created` recalcula recomendações para todos os usuários
+  (`backend/app/recommendations/engine.py`), com escrita serializada por advisory lock
+  (`backend/app/worker/recommendations.py`).
+- **Impacto:** custo cresce com usuários, restaurantes e avaliações; reviews podem acumular atraso.
+- **Mitigação atual:** worker separado, concorrência limitada, outbox e dead-letter.
+- **Próximo passo:** medir lag, fazer recomputação incremental ou por usuário e adicionar
+  índices/projeções.
+- **Status:** aceito para o MVP; monitorar antes de escalar.
+
+## Riscos médios
+
+### R4 — Carga local não representa capacidade de produção
+
+- **Evidência:** os testes de 10/50/100 usuários usam Docker Compose local e um único nó
+  (`docs/concurrency.md`, `ai-log/09-carga-fechamento.md`).
+- **Impacto:** latências e throughput não garantem comportamento em rede, réplicas ou dados reais.
+- **Mitigação atual:** resultados rotulados como locais e invariantes verificados diretamente
+  em PostgreSQL e Redis.
+- **Próximo passo:** repetir em ambiente representativo, com limites de CPU, memória, rede e dados.
+- **Status:** aberto, não bloqueante para a Entrega 1.
+
+### R5 — Crescimento de dados operacionais
+
+- **Evidência:** `outbox_events`, `processed_jobs` e Redis Streams não têm política geral de retenção.
+- **Impacto:** crescimento de armazenamento e operação mais difícil ao longo do tempo.
+- **Mitigação atual:** jobs idempotentes; carga de teste remove dados temporários.
+- **Próximo passo:** retenção/arquivamento, limpeza segura, métricas de backlog e alertas de dead-letter.
+- **Status:** aberto.
+
+### R6 — Cobertura de frontend ainda é pequena
+
+- **Evidência:** há teste de componente e Playwright, mas pouca cobertura específica de Server Actions
+  e estados de erro.
+- **Impacto:** regressões de UX podem chegar ao usuário sem detecção.
+- **Mitigação atual:** lint, typecheck, build, Vitest e E2E no CI.
+- **Próximo passo:** testar login, validação, falha da API, follow, like e estados loading/empty/error.
+- **Status:** aberto.
+
+### R7 — Falhas de operação e observabilidade
+
+- **Evidência:** existem logs básicos e healthchecks, mas não métricas, tracing ou alertas de backlog.
+- **Impacto:** degradações e falhas intermitentes podem ser descobertas tarde.
+- **Próximo passo:** métricas de API/worker, correlação request/job, alertas e runbooks.
+- **Status:** aberto.
+
+## Riscos baixos / dívida técnica
+
+### R8 — Tratamento de erro inconsistente no frontend
+
+- **Evidência:** algumas ações retornam `ActionState`, enquanto `likeAction` propaga a exceção
+  (`frontend/app/actions.ts`).
+- **Impacto:** feedback de erro de like pode ser menos amigável.
+- **Próximo passo:** padronizar o contrato de erro e adicionar teste E2E.
+- **Status:** aberto, baixa prioridade.
+
+### R9 — Escopo de domínio ainda incompleto
+
+- **Evidência:** listas aparecem no modelo, mas não há fluxo completo de listas, comentários,
+  notificações ou Taste Profile materializado.
+- **Impacto:** funcionalidades da visão do produto ainda não estão disponíveis.
+- **Mitigação atual:** explicitamente fora da Entrega 1.
+- **Próximo passo:** priorizar em entrega posterior com contratos e migrações próprias.
+- **Status:** aceito como escopo futuro.
+
+## Verificações realizadas
+
+O fechamento da etapa 9 registrou Ruff, mypy, Alembic, pytest, Bandit, `pip-audit`,
+`npm audit`, build, E2E, Compose e testes de carga. Não foram encontrados findings de
+alta severidade nesses gates. Isso reduz risco conhecido, mas não substitui autenticação,
+teste distribuído, observabilidade ou revisão de segurança de produção.

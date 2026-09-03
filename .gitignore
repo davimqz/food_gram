@@ -20,6 +20,9 @@ test-results/
 .vscode/
 .idea/
 
+# Local working notes
+personaldocs/
+
 # OS
 .DS_Store
 Thumbs.db
