@@ -165,3 +165,4 @@ jobs:
           cd ..
           LOADTEST_USERS=5 LOADTEST_DURATION=5s make loadtest-like-safe
           LOADTEST_USERS=5 LOADTEST_DURATION=5s make loadtest-like-unsafe
+          LOADTEST_PROFILE=smoke make loadtest-mvp-smoke

@@ -29,3 +29,21 @@ Cada comando falha se a versão segura não alcançar exatamente `N` linhas e co
 se a versão insegura não evidenciar a perda de atualização. O JSON final contém contador,
 linhas únicas, falhas, throughput, p50, p95 e p99. `LOADTEST_DURATION` aceita uma duração
 Locust alternativa, por exemplo `5s` para smoke de CI.
+
+## Carga dos fluxos do MVP
+
+Com backend, Redis e worker ativos, os perfis abaixo misturam cadastro/identificação,
+review, follow, like, feed e leitura de recomendações. Ao final, o executor consulta
+PostgreSQL e Redis para validar contadores, médias (tolerância de 0,01 pelo scale do
+campo), UNIQUE, deadlocks, outbox, mensagens pendentes e dead-letter. Os dados com o
+prefixo temporário do teste são removidos.
+
+```bash
+make loadtest-mvp-10   # 10 usuários, 30 s
+make loadtest-mvp-50   # 50 usuários, 3 min
+make loadtest-mvp-100  # 100 usuários, 5 min
+```
+
+O perfil `100` falha automaticamente se houver inconsistência/5xx, p95 geral maior ou
+igual a 1 s, ou p95 de `GET /recommendations` maior ou igual a 500 ms. O CI usa apenas o
+perfil `smoke` de 5 usuários por 10 s.

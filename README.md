@@ -9,6 +9,10 @@ single-node com concorrência local (ver `ROADMAP.md`). O backend atual cobre us
 restaurantes, avaliações/diário, follow, likes de restaurantes, feed social e
 recomendações assíncronas explicáveis.
 
+A Entrega 1 está concluída e validada localmente com testes unitários, E2E, concorrência
+e carga. Limites explícitos: é single-node, a identidade de demonstração não autentica
+usuários e o worker não é um sistema distribuído tolerante a falhas.
+
 ## Onde procurar o quê
 
 - `ROADMAP.md` — etapas da Entrega 1, o que já está feito e o que falta.

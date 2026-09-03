@@ -6,7 +6,7 @@ PIP_AUDIT := backend/.venv/bin/pip-audit
 PYTEST := backend/.venv/bin/pytest
 ALEMBIC := backend/.venv/bin/alembic
 
-.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend verify-frontend verify loadtest-like-safe loadtest-like-unsafe
+.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend verify-frontend verify loadtest-like-safe loadtest-like-unsafe loadtest-mvp-smoke loadtest-mvp-10 loadtest-mvp-50 loadtest-mvp-100
 
 bootstrap-backend:
 	python3 -m venv backend/.venv
@@ -45,3 +45,15 @@ loadtest-like-safe:
 
 loadtest-like-unsafe:
 	LOADTEST_MODE=unsafe $(PYTHON) loadtest/run_like_demo.py
+
+loadtest-mvp-smoke:
+	LOADTEST_PROFILE=smoke $(PYTHON) loadtest/run_mvp_load.py
+
+loadtest-mvp-10:
+	LOADTEST_PROFILE=10 $(PYTHON) loadtest/run_mvp_load.py
+
+loadtest-mvp-50:
+	LOADTEST_PROFILE=50 $(PYTHON) loadtest/run_mvp_load.py
+
+loadtest-mvp-100:
+	LOADTEST_PROFILE=100 $(PYTHON) loadtest/run_mvp_load.py

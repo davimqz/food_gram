@@ -63,14 +63,20 @@ após o commit de recomendações e de `processed_jobs`. Se o processo cair ante
 outro consumidor recupera a mensagem após 60 segundos e o job idempotente evita repetir
 efeitos.
 
-## Metas de teste de carga (Etapa 9)
+## Testes de carga (Etapa 9)
 
-```text
-0 inconsistências
-0 race conditions
-0 deadlocks
-0 duplicações indevidas (like/review duplicado)
-```
+Os perfis exercitaram criação e identificação de usuário, review, follow, like, feed e
+leitura de recomendações. O executor criou dados com prefixo temporário, verificou o
+PostgreSQL e o Redis depois da drenagem do worker e removeu esses dados. Médias admitem
+diferença máxima de 0,01 porque `rating_avg` usa escala decimal de duas casas.
 
-Resultados reais de execução do Locust entram aqui depois que a Etapa 9 rodar — este
-documento não deve ficar com números inventados.
+| Perfil | Janela | Requisições | Falhas/5xx | Throughput | p95 geral | p99 geral | p95 recomendações | Inconsistências/deadlocks/jobs pendentes/DLQ |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 usuários | 30 s | 745 | 0 | 25,07 req/s | 32 ms | 180 ms | 29 ms | 0 / 0 / 0 / 0 |
+| 50 usuários | 3 min | 18.600 | 0 | 103,46 req/s | 320 ms | 370 ms | 330 ms | 0 / 0 / 0 / 0 |
+| 100 usuários | 5 min | 45.764 | 0 | 152,62 req/s | 470 ms | 590 ms | 470 ms | 0 / 0 / 0 / 0 |
+
+O perfil de 100 usuários cumpriu os critérios locais definidos: zero inconsistências ou
+5xx inesperados, p95 geral abaixo de 1 s e p95 de leitura de recomendações abaixo de
+500 ms. As medições são do ambiente local em 03/09/2026 e não devem ser interpretadas
+como capacidade de produção distribuída.

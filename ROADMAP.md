@@ -50,10 +50,11 @@ entregas futuras — não fazem parte do escopo aqui.
   `unsafe-demo`) e a rota corrigida. A medição local com 20 usuários observou contador
   `1` vs. `20`, mantendo 20 linhas únicas nos dois casos; ver `docs/concurrency.md`.
 
-- [ ] **Etapa 9 — Testes de carga e fechamento da entrega**
-  Locust cobrindo os 5 fluxos com dezenas/centenas de usuários simulados. Documentar
-  resultados em `docs/concurrency.md`. Revisão final de `docs/` + `ai-log/` antes de
-  entregar.
+- [x] **Etapa 9 — Testes de carga e fechamento da entrega**
+  Locust cobriu cadastro/identificação, review, follow/like, feed e recomendações em
+  10 usuários/30 s, 50 usuários/3 min e 100 usuários/5 min. O perfil final fez 45.764
+  requisições sem falhas ou inconsistências, com p95 geral e de recomendações de 470 ms;
+  resultados e revisão final estão em `docs/concurrency.md` e `ai-log/09-carga-fechamento.md`.
 
 ## Depois da Entrega 1 (não escopo agora)
 

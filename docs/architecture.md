@@ -13,21 +13,22 @@
                  ┌─────────▼──────────┐
                  │      FastAPI       │
                  │      Backend       │
-                 └─────┬────────┬─────┘
-                       │        │
-                  SQL  │        │ Jobs
-                       │        │
-             ┌─────────▼───┐  ┌─▼──────────┐
-             │ PostgreSQL  │  │   Redis    │
-             │             │  │   Queue    │
-             └─────────────┘  └─────┬──────┘
-                                    │
-                              ┌─────▼──────┐
-                              │  Workers   │
-                              │ Feed       │
-                              │ Ranking    │
-                              │ Recomend.  │
-                              └────────────┘
+                 └─────────┬──────────┘
+                           │ SQL + outbox
+                  ┌────────▼─────────┐
+                  │   PostgreSQL     │
+                  └────────┬─────────┘
+                           │ relay
+                    ┌──────▼───────┐
+                    │ Redis Stream │
+                    └──────┬───────┘
+                           │
+                    ┌──────▼────────────┐
+                    │ Worker de ranking  │
+                    │ recomendações v1   │
+                    └──────┬────────────┘
+                           │ persiste
+                           └──► PostgreSQL
 ```
 
 Tudo isso roda em uma máquina só via Docker Compose (`infra/docker-compose.yml`) — não há
