@@ -1,4 +1,6 @@
-PYTHON := backend/.venv/bin/python
+# Local development uses the project virtualenv. GitHub Actions installs dependencies
+# in its runner Python, so it falls back to python3 when that virtualenv is absent.
+PYTHON ?= $(if $(wildcard backend/.venv/bin/python),backend/.venv/bin/python,python3)
 RUFF := backend/.venv/bin/ruff
 MYPY := backend/.venv/bin/mypy
 BANDIT := backend/.venv/bin/bandit
