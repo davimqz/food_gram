@@ -27,13 +27,15 @@ async def test_create_user_duplicate_username_conflicts(client):
 
 async def test_create_user_duplicate_username_case_insensitive_conflicts(client):
     resp = await client.post(
-        "/users", json={"username": "CaseTest", "email": "case1@test.com", "display_name": "A"}
+        "/users",
+        json={"username": "CaseTest", "email": "case1@test.com", "display_name": "A"},
     )
     assert resp.status_code == 201
     assert resp.json()["username"] == "casetest"
 
     resp = await client.post(
-        "/users", json={"username": "casetest", "email": "case2@test.com", "display_name": "B"}
+        "/users",
+        json={"username": "casetest", "email": "case2@test.com", "display_name": "B"},
     )
     assert resp.status_code == 409
 
@@ -41,7 +43,11 @@ async def test_create_user_duplicate_username_case_insensitive_conflicts(client)
 async def test_update_user_rejects_unknown_field(client):
     resp = await client.post(
         "/users",
-        json={"username": "strictpatch", "email": "strictpatch@test.com", "display_name": "S"},
+        json={
+            "username": "strictpatch",
+            "email": "strictpatch@test.com",
+            "display_name": "S",
+        },
     )
     user_id = resp.json()["id"]
 
@@ -62,6 +68,27 @@ async def test_get_user_not_found(client):
     assert resp.status_code == 404
 
 
+async def test_get_user_by_username_is_case_insensitive(client):
+    await client.post(
+        "/users",
+        json={
+            "username": "LookupUser",
+            "email": "lookup@test.com",
+            "display_name": "L",
+        },
+    )
+
+    resp = await client.get("/users/by-username/LOOKUPUSER")
+
+    assert resp.status_code == 200
+    assert resp.json()["username"] == "lookupuser"
+
+
+async def test_get_user_by_username_not_found(client):
+    resp = await client.get("/users/by-username/missing-user")
+    assert resp.status_code == 404
+
+
 async def test_update_user_display_name(client):
     resp = await client.post(
         "/users",
@@ -77,7 +104,11 @@ async def test_update_user_display_name(client):
 async def test_delete_user(client):
     resp = await client.post(
         "/users",
-        json={"username": "deleteme", "email": "deleteme@test.com", "display_name": "D"},
+        json={
+            "username": "deleteme",
+            "email": "deleteme@test.com",
+            "display_name": "D",
+        },
     )
     user_id = resp.json()["id"]
 

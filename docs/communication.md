@@ -19,35 +19,39 @@ GET  /recommendations
 ## Backend ↔ Banco: SQL sobre PostgreSQL
 
 Escolhido por transação real, integridade referencial e constraints — necessário porque o
-sistema depende de garantias como "sem like duplicado" e "sem review duplicada", que um
-banco não-relacional não oferece de graça.
+sistema depende de garantias como "sem like duplicado" e relações íntegras. Reviews
+podem ser repetidas intencionalmente, pois representam visitas diferentes.
 
-## Backend ↔ Workers: fila Redis
+## Backend ↔ Workers: outbox PostgreSQL + Redis Stream
 
-Operações que o usuário não precisa esperar terminar (recalcular feed, ranking,
-recomendação) são publicadas numa fila em vez de rodarem na mesma requisição HTTP:
+O recálculo de recomendação não bloqueia a requisição HTTP e segue pela outbox/stream:
 
 ```text
 POST /reviews
      │
-     ├─ salva a review no Postgres
+     ├─ salva review + evento na mesma transação
      ├─ responde ao usuário
      ▼
-Redis Queue
+Relay da outbox → Redis Stream
      │
- ┌───┼────────────┐
- ▼   ▼            ▼
-Feed Ranking  Recomendação
+     ▼
+consumer group → Recommendation Engine
 ```
 
-Isso evita que o usuário fique esperando um recálculo de ranking só para saber que a
-avaliação dele foi salva.
+Isso evita que o usuário espere o recálculo e impede que uma review confirmada perca seu
+evento caso o Redis esteja indisponível: o relay tenta novamente eventos sem
+`published_at`. Uma falha entre `XADD` e o commit pode publicar o mesmo job outra vez;
+`processed_jobs.job_id` torna essa entrega repetida inofensiva.
+
+O feed continua montado sob demanda com uma consulta SQL única sobre as avaliações do
+próprio usuário e das pessoas seguidas. Materialização assíncrona do feed é uma evolução
+futura. Na Etapa 7, apenas recomendações usam o stream; o consumidor confirma a mensagem
+somente depois do commit, tenta até cinco vezes e então move para o stream de dead letter.
 
 ## Síncrono vs. assíncrono
 
 **Síncrono** (usuário espera resposta): criar avaliação, consultar restaurante, curtir,
 seguir, salvar restaurante, criar lista.
 
-**Assíncrono** (background, via fila): recalcular ranking, atualizar Taste Profile,
-atualizar recomendações, atualizar feed, calcular similaridade entre usuários,
-notificações.
+**Assíncrono nesta entrega**: recalcular e persistir recomendações depois de uma review.
+Taste Profile materializado, feed assíncrono e notificações permanecem evoluções futuras.

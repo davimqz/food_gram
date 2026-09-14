@@ -10,6 +10,10 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+Para desenvolvimento e verificações, instale `requirements-dev.txt` no lugar de
+`requirements.txt`; ele inclui as dependências de runtime e as ferramentas de teste,
+lint, tipos e segurança.
+
 Sobe Postgres/Redis (`docker compose -f ../infra/docker-compose.yml up -d`) antes de
 migrar ou rodar a API.
 
@@ -34,3 +38,7 @@ então o banco fica limpo entre execuções.
 ```
 pytest -q
 ```
+
+Da raiz do projeto, `make verify-backend` executa lint/formatação, mypy, migrações,
+testes, Bandit e auditoria de dependências. Ele pressupõe Postgres local em execução e o
+banco `foodgram_test` já criado.

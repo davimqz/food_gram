@@ -1,0 +1,10 @@
+-r requirements.txt
+
+bandit
+httpx
+locust>=2.38,<3
+mypy
+pip-audit
+pytest
+pytest-asyncio
+ruff

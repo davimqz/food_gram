@@ -4,7 +4,11 @@
 async def _create_user(client, username="reviewer"):
     resp = await client.post(
         "/users",
-        json={"username": username, "email": f"{username}@test.com", "display_name": "R"},
+        json={
+            "username": username,
+            "email": f"{username}@test.com",
+            "display_name": "R",
+        },
     )
     return resp.json()
 
@@ -12,7 +16,12 @@ async def _create_user(client, username="reviewer"):
 async def _create_restaurant(client, name="Restaurante Review"):
     resp = await client.post(
         "/restaurants",
-        json={"name": name, "cuisine": "italiana", "price_range": 2, "address": "Rua Y"},
+        json={
+            "name": name,
+            "cuisine": "italiana",
+            "price_range": 2,
+            "address": "Rua Y",
+        },
     )
     return resp.json()
 
@@ -47,7 +56,8 @@ async def test_create_review_updates_restaurant_average(client):
 async def test_create_review_for_missing_user_is_404(client):
     restaurant = await _create_restaurant(client)
     resp = await client.post(
-        "/reviews", json={"user_id": 999999, "restaurant_id": restaurant["id"], "rating": 3}
+        "/reviews",
+        json={"user_id": 999999, "restaurant_id": restaurant["id"], "rating": 3},
     )
     assert resp.status_code == 404
 
@@ -64,7 +74,8 @@ async def test_create_review_invalid_rating_is_422(client):
     user = await _create_user(client)
     restaurant = await _create_restaurant(client)
     resp = await client.post(
-        "/reviews", json={"user_id": user["id"], "restaurant_id": restaurant["id"], "rating": 0}
+        "/reviews",
+        json={"user_id": user["id"], "restaurant_id": restaurant["id"], "rating": 0},
     )
     assert resp.status_code == 422
 
@@ -101,7 +112,8 @@ async def test_deleting_restaurant_with_reviews_cascades(client):
     user = await _create_user(client)
     restaurant = await _create_restaurant(client)
     await client.post(
-        "/reviews", json={"user_id": user["id"], "restaurant_id": restaurant["id"], "rating": 4}
+        "/reviews",
+        json={"user_id": user["id"], "restaurant_id": restaurant["id"], "rating": 4},
     )
 
     resp = await client.delete(f"/restaurants/{restaurant['id']}")

@@ -26,28 +26,35 @@ entregas futuras — não fazem parte do escopo aqui.
   (`UPDATE ... SET rating = ...`, não ler-calcular-escrever). Diário pessoal
   (`GET /users/{id}/reviews`).
 
-- [ ] **Etapa 5 — Social: follow, like, feed**
+- [x] **Etapa 5 — Social: follow, like, feed**
   `POST /follow`, `POST /restaurants/{id}/like` com UNIQUE constraint contra clique
   duplo, `GET /users/{id}/feed`. Ponto central de concorrência da entrega — like
-  concorrente é o caso que vai para a demonstração.
+  concorrente é o caso que vai para a demonstração. Operações de follow/like são
+  idempotentes; o contador de likes usa update atômico e foi validado com requisições
+  concorrentes de usuários distintos e do mesmo usuário.
 
-- [ ] **Etapa 6 — Frontend mínimo**
+- [x] **Etapa 6 — Frontend mínimo**
   Next.js consumindo os endpoints acima: login simples, lista de restaurantes, tela de
-  avaliação, feed. Sem preocupação visual além do funcional — a entrega é sobre
-  arquitetura e concorrência, não design.
+  avaliação, feed. O login é uma seleção de identidade explicitamente não autenticada;
+  leituras usam Server Components e mutações usam Server Actions. A interface possui
+  estados de erro/vazio/loading e um fluxo Playwright fim a fim.
 
-- [ ] **Etapa 7 — Recommendation Engine v1**
+- [x] **Etapa 7 — Recommendation Engine v1**
   Score determinístico (ver `docs/architecture.md`) rodando como worker separado,
-  disparado via fila Redis depois de cada avaliação nova. `GET /recommendations`.
+  disparado via Redis Stream depois de cada avaliação nova. A review e o evento usam
+  outbox transacional; processamento é idempotente, recupera mensagens abandonadas e
+  possui retry/dead-letter. `GET /recommendations` lê o ranking persistido.
 
-- [ ] **Etapa 8 — Concorrência: demonstração e correção**
-  Script Locust simulando likes simultâneos: versão insegura (read-modify-write) vs.
-  versão corrigida (update atômico + UNIQUE constraint). Métricas antes/depois.
+- [x] **Etapa 8 — Concorrência: demonstração e correção**
+  Script Locust simula likes simultâneos contra serviço inseguro isolado (perfil
+  `unsafe-demo`) e a rota corrigida. A medição local com 20 usuários observou contador
+  `1` vs. `20`, mantendo 20 linhas únicas nos dois casos; ver `docs/concurrency.md`.
 
-- [ ] **Etapa 9 — Testes de carga e fechamento da entrega**
-  Locust cobrindo os 5 fluxos com dezenas/centenas de usuários simulados. Documentar
-  resultados em `docs/concurrency.md`. Revisão final de `docs/` + `ai-log/` antes de
-  entregar.
+- [x] **Etapa 9 — Testes de carga e fechamento da entrega**
+  Locust cobriu cadastro/identificação, review, follow/like, feed e recomendações em
+  10 usuários/30 s, 50 usuários/3 min e 100 usuários/5 min. O perfil final fez 45.764
+  requisições sem falhas ou inconsistências, com p95 geral e de recomendações de 470 ms;
+  resultados e revisão final estão em `docs/concurrency.md` e `ai-log/09-carga-fechamento.md`.
 
 ## Depois da Entrega 1 (não escopo agora)
 

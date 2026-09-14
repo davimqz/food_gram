@@ -24,7 +24,11 @@ async def real_client():
 async def test_concurrent_reviews_do_not_lose_updates(real_client):
     user_resp = await real_client.post(
         "/users",
-        json={"username": "concurrent_u", "email": "concurrent@test.com", "display_name": "C"},
+        json={
+            "username": "concurrent_u",
+            "email": "concurrent@test.com",
+            "display_name": "C",
+        },
     )
     user_id = user_resp.json()["id"]
 
@@ -47,7 +51,11 @@ async def test_concurrent_reviews_do_not_lose_updates(real_client):
             *[
                 real_client.post(
                     "/reviews",
-                    json={"user_id": user_id, "restaurant_id": restaurant_id, "rating": rating},
+                    json={
+                        "user_id": user_id,
+                        "restaurant_id": restaurant_id,
+                        "rating": rating,
+                    },
                 )
                 for _ in range(n)
             ]

@@ -12,7 +12,7 @@ router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 @router.post("", response_model=RestaurantRead, status_code=status.HTTP_201_CREATED)
 async def create_restaurant(
     payload: RestaurantCreate, session: AsyncSession = Depends(get_session)
-):
+) -> Restaurant:
     restaurant = Restaurant(**payload.model_dump())
     session.add(restaurant)
     await session.commit()
@@ -26,16 +26,18 @@ async def list_restaurants(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     session: AsyncSession = Depends(get_session),
-):
+) -> list[Restaurant]:
     stmt = select(Restaurant).order_by(Restaurant.id).limit(limit).offset(offset)
     if cuisine is not None:
         stmt = stmt.where(Restaurant.cuisine == cuisine)
     result = await session.execute(stmt)
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 @router.get("/{restaurant_id}", response_model=RestaurantRead)
-async def get_restaurant(restaurant_id: int, session: AsyncSession = Depends(get_session)):
+async def get_restaurant(
+    restaurant_id: int, session: AsyncSession = Depends(get_session)
+) -> Restaurant:
     restaurant = await session.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise HTTPException(
@@ -49,7 +51,7 @@ async def update_restaurant(
     restaurant_id: int,
     payload: RestaurantUpdate,
     session: AsyncSession = Depends(get_session),
-):
+) -> Restaurant:
     restaurant = await session.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise HTTPException(
@@ -63,7 +65,9 @@ async def update_restaurant(
 
 
 @router.delete("/{restaurant_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_restaurant(restaurant_id: int, session: AsyncSession = Depends(get_session)):
+async def delete_restaurant(
+    restaurant_id: int, session: AsyncSession = Depends(get_session)
+) -> None:
     restaurant = await session.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise HTTPException(

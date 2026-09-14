@@ -8,6 +8,9 @@ venv/
 node_modules/
 .next/
 out/
+playwright-report/
+test-results/
+*.tsbuildinfo
 
 # Env
 .env
@@ -16,6 +19,9 @@ out/
 # Editor
 .vscode/
 .idea/
+
+# Local working notes
+personaldocs/
 
 # OS
 .DS_Store

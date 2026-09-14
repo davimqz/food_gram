@@ -18,6 +18,7 @@ async def test_create_and_get_restaurant(client):
     body = resp.json()
     assert body["rating_avg"] == 0
     assert body["rating_count"] == 0
+    assert body["like_count"] == 0
 
     resp = await client.get(f"/restaurants/{body['id']}")
     assert resp.status_code == 200
