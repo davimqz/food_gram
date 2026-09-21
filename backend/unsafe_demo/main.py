@@ -58,10 +58,10 @@ async def health() -> dict[str, str]:
 async def unsafe_like(
     restaurant_id: int, payload: UnsafeLikeRequest
 ) -> UnsafeLikeResponse:
-    """Intentionally demonstrates read-modify-write lost updates.
+    """Demonstra intencionalmente lost updates no ciclo ler-modificar-escrever.
 
-    This app exists only behind the ``unsafe-demo`` Compose profile. The pause makes the
-    race reproducible: parallel requests read the same count before any writes occur.
+    Esta aplicação existe apenas no perfil ``unsafe-demo`` do Compose. A pausa torna a
+    corrida reproduzível: requisições paralelas leem o mesmo contador antes da escrita.
     """
     pool: asyncpg.Pool = app.state.pool
     async with pool.acquire() as connection, connection.transaction():
@@ -107,7 +107,8 @@ async def unsafe_like(
             try:
                 await asyncio.wait_for(app.state.arrival_barrier.wait(), timeout=5)
             except TimeoutError:
-                # A mismatched user count remains unsafe via the widening delay below.
+                # Uma quantidade diferente de usuários continua insegura
+                # por causa da pausa abaixo.
                 pass
         await asyncio.sleep(0.1)
         await connection.execute(
@@ -120,7 +121,7 @@ async def unsafe_like(
 
 @app.post("/restaurants/{restaurant_id}/reset", status_code=status.HTTP_204_NO_CONTENT)
 async def reset_demo_restaurant(restaurant_id: int) -> None:
-    """Reset only an explicitly selected test restaurant before a demonstration run."""
+    """Reinicia somente o restaurante de teste selecionado para a demonstração."""
     pool: asyncpg.Pool = app.state.pool
     async with pool.acquire() as connection, connection.transaction():
         exists = await connection.fetchval(

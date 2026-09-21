@@ -1,1 +1,1 @@
-"""Demo-only service for the intentionally unsafe like implementation."""
+"""Serviço exclusivo da demonstração de curtidas intencionalmente inseguras."""

@@ -1,1 +1,1 @@
-"""Redis Stream relay and recommendation consumer."""
+"""Relay do Redis Stream e consumidor de recomendações."""

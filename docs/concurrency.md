@@ -45,10 +45,10 @@ Medição executada localmente em 03/09/2026 com 20 usuários distintos, uma req
 usuário, PostgreSQL e FastAPI em containers locais. O executor validou também a contagem
 das linhas `likes` no banco e removeu os dados efêmeros ao terminar.
 
-| Versão | Esperado | Contador obtido | Linhas únicas | Falhas | Throughput | p50 / p95 / p99 |
-|---|---:|---:|---:|---:|---:|---:|
-| Insegura (read-modify-write) | 20 | 1 | 20 | 0 | 28,59 req/s | 680 / 690 / 690 ms |
-| Corrigida (update atômico + UNIQUE) | 20 | 20 | 20 | 0 | 40,95 req/s | 470 / 480 / 480 ms |
+| Versão | Esperado | Contador obtido | Linhas únicas | Falhas | p95 |
+|---|---:|---:|---:|---:|---:|
+| Insegura (read-modify-write) | 20 | 1 | 20 | 0 | 690 ms |
+| Corrigida (update atômico + UNIQUE) | 20 | 20 | 20 | 0 | 480 ms |
 
 O resultado inseguro confirma o lost update: a constraint preserva as 20 linhas, mas as
 requisições escrevem repetidamente o mesmo valor lido. A rota de produção incrementa o
@@ -70,11 +70,11 @@ leitura de recomendações. O executor criou dados com prefixo temporário, veri
 PostgreSQL e o Redis depois da drenagem do worker e removeu esses dados. Médias admitem
 diferença máxima de 0,01 porque `rating_avg` usa escala decimal de duas casas.
 
-| Perfil | Janela | Requisições | Falhas/5xx | Throughput | p95 geral | p99 geral | p95 recomendações | Inconsistências/deadlocks/jobs pendentes/DLQ |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 10 usuários | 30 s | 745 | 0 | 25,07 req/s | 32 ms | 180 ms | 29 ms | 0 / 0 / 0 / 0 |
-| 50 usuários | 3 min | 18.600 | 0 | 103,46 req/s | 320 ms | 370 ms | 330 ms | 0 / 0 / 0 / 0 |
-| 100 usuários | 5 min | 45.764 | 0 | 152,62 req/s | 470 ms | 590 ms | 470 ms | 0 / 0 / 0 / 0 |
+| Perfil | Janela | Requisições | Falhas/5xx | p95 geral | p95 recomendações | Inconsistências/deadlocks/jobs pendentes/DLQ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 usuários | 30 s | 745 | 0 | 32 ms | 29 ms | 0 / 0 / 0 / 0 |
+| 50 usuários | 3 min | 18.600 | 0 | 320 ms | 330 ms | 0 / 0 / 0 / 0 |
+| 100 usuários | 5 min | 45.764 | 0 | 470 ms | 470 ms | 0 / 0 / 0 / 0 |
 
 O perfil de 100 usuários cumpriu os critérios locais definidos: zero inconsistências ou
 5xx inesperados, p95 geral abaixo de 1 s e p95 de leitura de recomendações abaixo de

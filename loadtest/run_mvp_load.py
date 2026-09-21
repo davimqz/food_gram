@@ -1,4 +1,4 @@
-"""Run and verify the Entrega 1 Locust profiles without keeping test data."""
+"""Executa e valida os perfis Locust da Entrega 1 sem manter dados de teste."""
 
 import asyncio
 import csv
@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import TypedDict
 
 import asyncpg
 import httpx
@@ -22,9 +23,105 @@ PROFILES = {
     "50": (50, "3m"),
     "100": (100, "5m"),
 }
+EXPECTED_OPERATIONS = {
+    "create review",
+    "create user",
+    "follow user",
+    "identify user",
+    "like restaurant",
+    "read feed",
+    "read recommendations",
+}
 PROFILE = os.environ.get("LOADTEST_PROFILE", "10")
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
+RECOMMENDATION_STREAM = os.environ.get(
+    "RECOMMENDATION_STREAM", "foodgram:recommendations"
+)
+RECOMMENDATION_DEAD_LETTER_STREAM = os.environ.get(
+    "RECOMMENDATION_DEAD_LETTER_STREAM", "foodgram:recommendations:dead"
+)
+RECOMMENDATION_CONSUMER_GROUP = os.environ.get(
+    "RECOMMENDATION_CONSUMER_GROUP", "recommendation-workers"
+)
 RUN_TOKEN = str(int(time.time() * 1000))[-9:]
+
+
+class MvpResult(TypedDict):
+    profile: str
+    users: int
+    duration: str
+    metrics: dict[str, dict[str, str]]
+    invariants: dict[str, int]
+
+
+def print_title(title: str) -> None:
+    print(f"\n{'=' * 72}\n{title}\n{'=' * 72}", flush=True)
+
+
+def print_step(number: int, total: int, message: str) -> None:
+    print(f"[{number}/{total}] {message}", flush=True)
+
+
+def run_locust(command: list[str], environment: dict[str, str]) -> None:
+    """Exibe a saída bruta do Locust em falhas e mantém o sucesso resumido."""
+    completed = subprocess.run(
+        command,
+        check=False,
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode == 0:
+        return
+    print("\nSaida tecnica do Locust (execucao com erro):", file=sys.stderr)
+    if completed.stdout:
+        print(completed.stdout, file=sys.stderr)
+    if completed.stderr:
+        print(completed.stderr, file=sys.stderr)
+    raise RuntimeError(f"Locust terminou com codigo {completed.returncode}")
+
+
+def print_metrics(metrics: dict[str, dict[str, str]]) -> None:
+    print("\nMetricas por operacao")
+    print(f"{'Operacao':<26} {'Req.':>6} {'Falhas':>7} {'p95 (ms)':>10}")
+    print("-" * 53)
+    for name, item in metrics.items():
+        print(
+            f"{name[:26]:<26} {item['requests']:>6} {item['failures']:>7} "
+            f"{item['p95_ms']:>10}"
+        )
+
+
+def print_result(result: MvpResult) -> None:
+    metrics = result["metrics"]
+    invariants = result["invariants"]
+
+    print_title("RESULTADO DO FLUXO COMPLETO")
+    print(
+        f"Perfil: {result['profile']} | usuarios: {result['users']} | "
+        f"duracao: {result['duration']}"
+    )
+    print_metrics(metrics)
+    print("\nVerificacoes de integridade")
+    labels = {
+        "like_counter_mismatches": "Contadores de curtidas divergentes",
+        "rating_aggregate_mismatches": "Agregados de avaliacoes divergentes",
+        "duplicate_likes": "Curtidas duplicadas",
+        "deadlocks_during_run": "Deadlocks durante a carga",
+        "pending_outbox": "Eventos pendentes na outbox",
+        "pending_stream": "Mensagens entregues sem confirmacao",
+        "stream_lag": "Mensagens aguardando leitura no stream",
+        "dead_letter": "Mensagens na fila de erro",
+    }
+    for key, label in labels.items():
+        value = invariants.get(key, "N/D")
+        status = "OK" if value == 0 else "FALHOU"
+        print(f"{status:<7} {label}: {value}")
+    print(
+        "\nVEREDITO: APROVADO - fluxo concorrente finalizou sem falhas ou divergencias."
+    )
+    print("\nEvidencia tecnica (JSON):")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def request_json(url: str, method: str, payload: dict | None = None) -> dict:
@@ -154,7 +251,30 @@ async def database_snapshot(restaurant_ids: list[int]) -> dict[str, int]:
         await db.close()
 
 
-async def wait_for_worker(timeout_seconds: int = 120) -> tuple[int, int]:
+async def stream_backlog(redis: Redis) -> tuple[int, int]:
+    try:
+        groups = await redis.xinfo_groups(RECOMMENDATION_STREAM)
+    except RedisError as error:
+        raise RuntimeError(
+            "Nao foi possivel consultar o grupo de consumidores no Redis."
+        ) from error
+
+    group = next(
+        (item for item in groups if item.get("name") == RECOMMENDATION_CONSUMER_GROUP),
+        None,
+    )
+    if group is None:
+        raise RuntimeError(
+            f"Grupo {RECOMMENDATION_CONSUMER_GROUP} nao encontrado no Redis."
+        )
+    if group.get("lag") is None:
+        raise RuntimeError(
+            f"Redis nao informou o lag do grupo {RECOMMENDATION_CONSUMER_GROUP}."
+        )
+    return int(group.get("pending", 0)), int(group["lag"])
+
+
+async def wait_for_worker(timeout_seconds: int = 120) -> tuple[int, int, int, int]:
     redis = Redis.from_url(
         os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0"), decode_responses=True
     )
@@ -167,19 +287,15 @@ async def wait_for_worker(timeout_seconds: int = 120) -> tuple[int, int]:
                 )
             finally:
                 await db.close()
-            try:
-                pending_stream = (
-                    await redis.xpending(
-                        "foodgram:recommendations", "recommendation-workers"
-                    )
-                )["pending"]
-            except RedisError:
-                pending_stream = 0
-            if pending_outbox == 0 and pending_stream == 0:
-                return 0, int(await redis.xlen("foodgram:recommendations:dead"))
+            pending_stream, stream_lag = await stream_backlog(redis)
+            if pending_outbox == 0 and pending_stream == 0 and stream_lag == 0:
+                return 0, 0, 0, int(await redis.xlen(RECOMMENDATION_DEAD_LETTER_STREAM))
             await asyncio.sleep(0.5)
-        return int(pending_outbox), int(
-            await redis.xlen("foodgram:recommendations:dead")
+        return (
+            int(pending_outbox),
+            pending_stream,
+            stream_lag,
+            int(await redis.xlen(RECOMMENDATION_DEAD_LETTER_STREAM)),
         )
     finally:
         await redis.aclose()
@@ -193,12 +309,32 @@ def parse_metrics(csv_prefix: Path) -> dict[str, dict[str, str]]:
                 result[row["Name"]] = {
                     "requests": row.get("Request Count", ""),
                     "failures": row.get("Failure Count", ""),
-                    "rps": row.get("Requests/s", ""),
-                    "p50_ms": row.get("50%", ""),
                     "p95_ms": row.get("95%", ""),
-                    "p99_ms": row.get("99%", ""),
                 }
     return result
+
+
+def validate_metrics(metrics: dict[str, dict[str, str]]) -> None:
+    missing_operations = sorted(EXPECTED_OPERATIONS - metrics.keys())
+    if missing_operations:
+        raise RuntimeError(
+            "Operacoes sem metricas do Locust: " + ", ".join(missing_operations)
+        )
+
+    for operation in sorted(EXPECTED_OPERATIONS):
+        item = metrics[operation]
+        required_fields = {"requests", "failures", "p95_ms"}
+        missing_fields = sorted(
+            field for field in required_fields if not item.get(field)
+        )
+        if missing_fields:
+            raise RuntimeError(
+                f"Metricas incompletas para {operation}: " + ", ".join(missing_fields)
+            )
+        if int(item["requests"]) < 1:
+            raise RuntimeError(f"Nenhuma requisicao executada para {operation}.")
+        int(item["failures"])
+        float(item["p95_ms"])
 
 
 async def cleanup(restaurant_ids: list[int], token: str) -> None:
@@ -239,13 +375,18 @@ def main() -> None:
     if PROFILE not in PROFILES:
         raise ValueError(f"LOADTEST_PROFILE deve ser um de {', '.join(PROFILES)}")
     users, duration = PROFILES[PROFILE]
+    print_title("DEMONSTRACAO FCCPD: FLUXO COMPLETO")
+    print(f"Perfil: {PROFILE} | usuarios simultaneos: {users} | duracao: {duration}")
+    print("O teste cria dados temporarios, executa o fluxo e remove os dados ao final.")
     with tempfile.TemporaryDirectory(prefix="foodgram-mvp-") as directory:
         state_path = Path(directory) / "state.json"
         csv_prefix = Path(directory) / "locust"
+        print_step(1, 4, "Criando 30 restaurantes e perfis temporarios...")
         restaurant_ids, _ = setup(users, state_path)
         before = asyncio.run(database_snapshot(restaurant_ids))["deadlocks"]
         try:
-            subprocess.run(
+            print_step(2, 4, "Executando interacoes concorrentes com Locust...")
+            run_locust(
                 [
                     sys.executable,
                     "-m",
@@ -265,30 +406,37 @@ def main() -> None:
                     str(csv_prefix),
                     "--only-summary",
                 ],
-                check=True,
-                env={**os.environ, "LOADTEST_STATE": str(state_path)},
+                {**os.environ, "LOADTEST_STATE": str(state_path)},
             )
-            pending_stream, dead_letter = asyncio.run(wait_for_worker())
+            print_step(3, 4, "Aguardando worker processar eventos de recomendacao...")
+            pending_outbox, pending_stream, stream_lag, dead_letter = asyncio.run(
+                wait_for_worker()
+            )
+            print_step(4, 4, "Validando banco, outbox e Redis...")
             snapshot = asyncio.run(database_snapshot(restaurant_ids))
             metrics = parse_metrics(csv_prefix)
-            result: dict[str, object] = {
+            validate_metrics(metrics)
+            invariants = {
+                **snapshot,
+                "pending_outbox": pending_outbox,
+                "deadlocks_during_run": snapshot["deadlocks"] - before,
+                "pending_stream": pending_stream,
+                "stream_lag": stream_lag,
+                "dead_letter": dead_letter,
+            }
+            result: MvpResult = {
                 "profile": PROFILE,
                 "users": users,
                 "duration": duration,
                 "metrics": metrics,
-                "invariants": {
-                    **snapshot,
-                    "deadlocks_during_run": snapshot["deadlocks"] - before,
-                    "pending_stream": pending_stream,
-                    "dead_letter": dead_letter,
-                },
+                "invariants": invariants,
             }
             failures = sum(int(item["failures"] or 0) for item in metrics.values())
             recommendation_p95 = float(metrics["read recommendations"]["p95_ms"] or 0)
             api_p95 = max(float(item["p95_ms"] or 0) for item in metrics.values())
             invalid = {
                 key: value
-                for key, value in result["invariants"].items()
+                for key, value in invariants.items()
                 if key
                 in {
                     "like_counter_mismatches",
@@ -297,6 +445,7 @@ def main() -> None:
                     "deadlocks_during_run",
                     "pending_outbox",
                     "pending_stream",
+                    "stream_lag",
                     "dead_letter",
                 }
                 and value != 0
@@ -305,11 +454,12 @@ def main() -> None:
                 raise RuntimeError(f"carga com falhas: {json.dumps(result)}")
             if PROFILE == "100" and (api_p95 >= 1000 or recommendation_p95 >= 500):
                 raise RuntimeError(
-                    f"meta de latência não atingida: {json.dumps(result)}"
+                    f"meta de latencia nao atingida: {json.dumps(result)}"
                 )
-            print(json.dumps(result, ensure_ascii=False))
+            print_result(result)
         finally:
             asyncio.run(cleanup(restaurant_ids, RUN_TOKEN))
+            print("\nLimpeza concluida: dados temporarios removidos.", flush=True)
 
 
 if __name__ == "__main__":

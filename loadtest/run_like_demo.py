@@ -1,4 +1,4 @@
-"""Run a reproducible Locust comparison of unsafe and production restaurant likes."""
+"""Executa uma comparação reproduzível entre curtidas inseguras e de produção."""
 
 import asyncio
 import csv
@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import TypedDict
 
 import asyncpg
 import httpx
@@ -21,6 +22,66 @@ BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
 UNSAFE_URL = os.environ.get("UNSAFE_URL", "http://127.0.0.1:8001")
 RUN_ID = f"{MODE}-{int(time.time() * 1000)}"
 RUN_TOKEN = str(int(time.time() * 1000))[-9:]
+
+
+class LikeResult(TypedDict):
+    mode: str
+    expected_distinct_likes: int
+    like_count: int
+    unique_like_rows: int
+    metrics: dict[str, str]
+
+
+def print_title(title: str) -> None:
+    print(f"\n{'=' * 72}\n{title}\n{'=' * 72}", flush=True)
+
+
+def print_step(number: int, total: int, message: str) -> None:
+    print(f"[{number}/{total}] {message}", flush=True)
+
+
+def run_locust(command: list[str], environment: dict[str, str]) -> None:
+    """Exibe a saída bruta do Locust em falhas e mantém o sucesso resumido."""
+    completed = subprocess.run(
+        command,
+        check=False,
+        env=environment,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode == 0:
+        return
+    print("\nSaida tecnica do Locust (execucao com erro):", file=sys.stderr)
+    if completed.stdout:
+        print(completed.stdout, file=sys.stderr)
+    if completed.stderr:
+        print(completed.stderr, file=sys.stderr)
+    raise RuntimeError(f"Locust terminou com codigo {completed.returncode}")
+
+
+def print_result(result: LikeResult) -> None:
+    metrics = result["metrics"]
+    expected = result["expected_distinct_likes"]
+    like_count = result["like_count"]
+    distinct_likes = result["unique_like_rows"]
+    lost_updates = distinct_likes - like_count
+
+    print_title("RESULTADO DA DEMONSTRACAO")
+    print(f"Modo:                    {result['mode']}")
+    print(f"Likes distintos esperados: {expected}")
+    print(f"Linhas unicas em likes:  {distinct_likes}")
+    print(f"Contador no restaurante: {like_count}")
+    print(f"Falhas HTTP:             {metrics.get('failure_count', 'N/D')}")
+    print(f"Latencia p95 (ms):       {metrics.get('p95_ms', 'N/D')}")
+    if result["mode"] == "safe":
+        print("\nVEREDITO: APROVADO - atualizacao atomica preservou todos os likes.")
+    else:
+        print(
+            "\nVEREDITO: CONDICAO DE CORRIDA REPRODUZIDA - "
+            f"{lost_updates} atualizacao(oes) se perdeu(ram) no contador."
+        )
+    print("\nEvidencia tecnica (JSON):")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def request_json(url: str, method: str, payload: dict | None = None) -> dict:
@@ -94,11 +155,30 @@ def locust_metrics(csv_prefix: Path) -> dict[str, str]:
                 return {
                     "request_count": row.get("Request Count", ""),
                     "failure_count": row.get("Failure Count", ""),
-                    "p50_ms": row.get("50%", ""),
                     "p95_ms": row.get("95%", ""),
-                    "p99_ms": row.get("99%", ""),
                 }
     return {}
+
+
+def validate_metrics(metrics: dict[str, str]) -> None:
+    required_fields = {"request_count", "failure_count", "p95_ms"}
+    missing_fields = sorted(
+        field for field in required_fields if not metrics.get(field)
+    )
+    if missing_fields:
+        raise RuntimeError(
+            "Metricas do Locust ausentes ou incompletas: " + ", ".join(missing_fields)
+        )
+
+    request_count = int(metrics["request_count"])
+    failure_count = int(metrics["failure_count"])
+    float(metrics["p95_ms"])
+    if request_count != USERS:
+        raise RuntimeError(
+            f"Locust executou {request_count} likes; eram esperados {USERS}."
+        )
+    if failure_count != 0:
+        raise RuntimeError(f"Locust registrou {failure_count} falha(s) HTTP.")
 
 
 def cleanup(restaurant_id: int, user_ids: list[int]) -> None:
@@ -117,10 +197,20 @@ def main() -> None:
         raise ValueError("LOADTEST_MODE deve ser safe ou unsafe")
     if USERS < 2:
         raise ValueError("LOADTEST_USERS deve ser ao menos 2")
+    print_title("DEMONSTRACAO DE CONCORRENCIA: CURTIDAS")
+    print(f"Modo: {MODE} | Usuarios simultaneos: {USERS} | Duracao: {RUN_TIME}")
+    if MODE == "safe":
+        print("Objetivo: confirmar que o contador atomico nao perde atualizacoes.")
+    else:
+        print("Objetivo: reproduzir uma condicao de corrida de forma controlada.")
     with tempfile.TemporaryDirectory(prefix="foodgram-like-") as directory:
         state_path = Path(directory) / "state.json"
         csv_prefix = Path(directory) / "locust"
+        print_step(1, 3, "Criando restaurante e usuarios temporarios...")
         restaurant_id, user_ids = prepare(state_path)
+        print(
+            f"      Restaurante temporario: #{restaurant_id} | usuarios: {len(user_ids)}"
+        )
         target = BACKEND_URL if MODE == "safe" else UNSAFE_URL
         environment = {
             **os.environ,
@@ -128,7 +218,8 @@ def main() -> None:
             "LOADTEST_STATE": str(state_path),
         }
         try:
-            subprocess.run(
+            print_step(2, 3, "Executando requisicoes concorrentes com Locust...")
+            run_locust(
                 [
                     sys.executable,
                     "-m",
@@ -148,25 +239,29 @@ def main() -> None:
                     str(csv_prefix),
                     "--only-summary",
                 ],
-                check=True,
-                env=environment,
+                environment,
             )
+            print_step(3, 3, "Conferindo contador e registros unicos no PostgreSQL...")
             observed = asyncio.run(inspect(restaurant_id))
-            result: dict[str, object] = {
+            metrics = locust_metrics(csv_prefix)
+            validate_metrics(metrics)
+            result: LikeResult = {
                 "mode": MODE,
                 "expected_distinct_likes": USERS,
-                **observed,
-                "metrics": locust_metrics(csv_prefix),
+                "like_count": observed["like_count"],
+                "unique_like_rows": observed["unique_like_rows"],
+                "metrics": metrics,
             }
             if observed["unique_like_rows"] != USERS:
-                raise RuntimeError(f"linhas únicas incorretas: {json.dumps(result)}")
+                raise RuntimeError(f"linhas unicas incorretas: {json.dumps(result)}")
             if MODE == "safe" and observed["like_count"] != USERS:
                 raise RuntimeError(f"contador seguro incorreto: {json.dumps(result)}")
             if MODE == "unsafe" and observed["like_count"] >= USERS:
-                raise RuntimeError(f"lost update não observado: {json.dumps(result)}")
-            print(json.dumps(result, ensure_ascii=False))
+                raise RuntimeError(f"lost update nao observado: {json.dumps(result)}")
+            print_result(result)
         finally:
             cleanup(restaurant_id, user_ids)
+            print("\nLimpeza concluida: dados temporarios removidos.", flush=True)
 
 
 if __name__ == "__main__":

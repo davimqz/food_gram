@@ -51,8 +51,9 @@ async def relay_once(redis: Redis, batch_size: int = 100) -> int:
 
 
 async def process_job_in_session(session: AsyncSession, job_id: str) -> bool:
-    # Four jobs may be in flight, but a full-table replacement cannot overlap safely.
-    # The transaction-scoped PostgreSQL lock serializes the recompute/commit section.
+    # Até quatro jobs podem estar em andamento, mas a substituição completa da tabela
+    # não pode se sobrepor com segurança. O lock transacional do PostgreSQL serializa
+    # a etapa de recálculo e commit.
     await session.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),
         {"lock_id": RECOMMENDATION_LOCK_ID},
@@ -92,8 +93,8 @@ async def handle_message(
             if attempt >= settings.recommendation_max_retries
             else settings.recommendation_stream
         )
-        # redis-py models the mutable dict with an invariant broad scalar union;
-        # the runtime payload is intentionally restricted to strings here.
+        # O redis-py tipa o dicionário mutável com uma união ampla de escalares;
+        # em tempo de execução, este payload é intencionalmente limitado a strings.
         await redis.xadd(destination, cast(Any, retry_fields))
         await redis.xack(
             settings.recommendation_stream,

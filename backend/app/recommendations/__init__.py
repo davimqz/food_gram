@@ -1,1 +1,1 @@
-"""Deterministic recommendation scoring and persistence."""
+"""Pontuação determinística e persistência das recomendações."""
