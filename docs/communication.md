@@ -38,10 +38,15 @@ Relay da outbox → Redis Stream
 consumer group → Recommendation Engine
 ```
 
-Isso evita que o usuário espere o recálculo e impede que uma review confirmada perca seu
-evento caso o Redis esteja indisponível: o relay tenta novamente eventos sem
-`published_at`. Uma falha entre `XADD` e o commit pode publicar o mesmo job outra vez;
+Isso evita que o usuário espere o recálculo. Se o Redis estiver indisponível durante a
+publicação, o evento permanece sem `published_at` no PostgreSQL e o relay tenta novamente.
+Uma falha entre `XADD` e o commit pode publicar o mesmo job outra vez;
 `processed_jobs.job_id` torna essa entrega repetida inofensiva.
+
+Essa garantia cobre a indisponibilidade durante a publicação. O Redis desta entrega não
+possui persistência configurada no Compose; portanto, remover ou recriar o container pode
+perder uma mensagem já publicada e ainda não processada. Essa limitação é aceita no
+protótipo single-node e deve ser tratada antes de um ambiente de produção.
 
 O feed continua montado sob demanda com uma consulta SQL única sobre as avaliações do
 próprio usuário e das pessoas seguidas. Materialização assíncrona do feed é uma evolução

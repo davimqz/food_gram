@@ -44,6 +44,16 @@ RECOMMENDATION_CONSUMER_GROUP = os.environ.get(
     "RECOMMENDATION_CONSUMER_GROUP", "recommendation-workers"
 )
 RUN_TOKEN = str(int(time.time() * 1000))[-9:]
+LINE_WIDTH = 104
+OPERATION_DETAILS = {
+    "create review": ("Criar avaliacao", "POST /reviews"),
+    "create user": ("Criar usuario", "POST /users"),
+    "follow user": ("Seguir usuario", "POST /follow"),
+    "identify user": ("Identificar usuario", "GET /users/by-username/{nome}"),
+    "like restaurant": ("Curtir restaurante", "POST /restaurants/{id}/like"),
+    "read feed": ("Ler feed", "GET /users/{id}/feed"),
+    "read recommendations": ("Ler recomendacoes", "GET /recommendations"),
+}
 
 
 class MvpResult(TypedDict):
@@ -55,11 +65,33 @@ class MvpResult(TypedDict):
 
 
 def print_title(title: str) -> None:
-    print(f"\n{'=' * 72}\n{title}\n{'=' * 72}", flush=True)
+    print(f"\n{'=' * LINE_WIDTH}\n{title}\n{'=' * LINE_WIDTH}", flush=True)
 
 
 def print_step(number: int, total: int, message: str) -> None:
     print(f"[{number}/{total}] {message}", flush=True)
+
+
+def print_detail(label: str, value: str | int) -> None:
+    print(f"      {label:<26} {value}", flush=True)
+
+
+def print_test_plan(users: int, duration: str) -> None:
+    print("\nFLUXO QUE SERA EXERCITADO")
+    print("  Usuarios simultaneos")
+    print("      -> FastAPI (REST + JSON)")
+    print("      -> PostgreSQL (usuarios, follows, likes, reviews e outbox)")
+    print("      -> Relay -> Redis Stream -> Consumer")
+    print("      -> PostgreSQL (ranking de recomendacoes recalculado)")
+    print("\nOPERACOES HTTP DURANTE A CARGA")
+    for operation in OPERATION_DETAILS.values():
+        label, endpoint = operation
+        print(f"  - {label:<22} {endpoint}")
+    print("\nCENARIO")
+    print(f"  - {users} usuarios virtuais executam essas operacoes por {duration}.")
+    print("  - Likes e follows repetidos testam idempotencia por restricao UNIQUE.")
+    print("  - Reviews criam eventos na outbox e acionam o worker de recomendacoes.")
+    print("  - Ao final, o script consulta PostgreSQL e Redis para validar o estado.")
 
 
 def run_locust(command: list[str], environment: dict[str, str]) -> None:
@@ -82,14 +114,22 @@ def run_locust(command: list[str], environment: dict[str, str]) -> None:
 
 
 def print_metrics(metrics: dict[str, dict[str, str]]) -> None:
-    print("\nMetricas por operacao")
-    print(f"{'Operacao':<26} {'Req.':>6} {'Falhas':>7} {'p95 (ms)':>10}")
-    print("-" * 53)
-    for name, item in metrics.items():
+    print("\nMETRICAS POR OPERACAO")
+    print(
+        f"{'Operacao':<23} {'Rota exercitada':<36} "
+        f"{'Req.':>6} {'Falhas':>7} {'p95 (ms)':>10}"
+    )
+    print("-" * 86)
+    for name, (label, endpoint) in OPERATION_DETAILS.items():
+        item = metrics[name]
         print(
-            f"{name[:26]:<26} {item['requests']:>6} {item['failures']:>7} "
-            f"{item['p95_ms']:>10}"
+            f"{label:<23} {endpoint:<36} {item['requests']:>6} "
+            f"{item['failures']:>7} {item['p95_ms']:>10}"
         )
+    print(
+        "\nComo ler: p95 e o tempo em que 95% das respostas terminaram "
+        "ou foram mais rapidas."
+    )
 
 
 def print_result(result: MvpResult) -> None:
@@ -102,23 +142,52 @@ def print_result(result: MvpResult) -> None:
         f"duracao: {result['duration']}"
     )
     print_metrics(metrics)
-    print("\nVerificacoes de integridade")
+    print("\nVERIFICACOES DE INTEGRIDADE E RECUPERACAO")
     labels = {
-        "like_counter_mismatches": "Contadores de curtidas divergentes",
-        "rating_aggregate_mismatches": "Agregados de avaliacoes divergentes",
-        "duplicate_likes": "Curtidas duplicadas",
-        "deadlocks_during_run": "Deadlocks durante a carga",
-        "pending_outbox": "Eventos pendentes na outbox",
-        "pending_stream": "Mensagens entregues sem confirmacao",
-        "stream_lag": "Mensagens aguardando leitura no stream",
-        "dead_letter": "Mensagens na fila de erro",
+        "like_counter_mismatches": (
+            "Contadores de curtidas divergentes",
+            "like_count deve ser igual ao total real de linhas em likes.",
+        ),
+        "rating_aggregate_mismatches": (
+            "Agregados de avaliacoes divergentes",
+            "rating_count e rating_avg devem refletir as reviews salvas.",
+        ),
+        "duplicate_likes": (
+            "Curtidas duplicadas",
+            "A restricao UNIQUE deve impedir duas curtidas do mesmo usuario.",
+        ),
+        "deadlocks_during_run": (
+            "Deadlocks durante a carga",
+            "O PostgreSQL nao deve detectar espera circular entre transacoes.",
+        ),
+        "pending_outbox": (
+            "Eventos pendentes na outbox",
+            "O Relay deve publicar todos os eventos confirmados no banco.",
+        ),
+        "pending_stream": (
+            "Mensagens entregues sem XACK",
+            "Nenhuma mensagem entregue pode ficar aguardando confirmacao.",
+        ),
+        "stream_lag": (
+            "Mensagens ainda nao entregues",
+            "O consumer group deve ler tudo o que foi publicado no stream.",
+        ),
+        "dead_letter": (
+            "Mensagens na fila de erro",
+            "Nenhum job deve esgotar as tentativas de processamento.",
+        ),
     }
-    for key, label in labels.items():
+    for key, (label, explanation) in labels.items():
         value = invariants.get(key, "N/D")
         status = "OK" if value == 0 else "FALHOU"
-        print(f"{status:<7} {label}: {value}")
+        print(f"[{status:<6}] {label}: {value}")
+        print(f"         {explanation}")
     print(
         "\nVEREDITO: APROVADO - fluxo concorrente finalizou sem falhas ou divergencias."
+    )
+    print(
+        "O resultado zero em outbox, pending, lag e dead-letter prova que a fila "
+        "foi completamente drenada."
     )
     print("\nEvidencia tecnica (JSON):")
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -217,7 +286,9 @@ async def database_snapshot(restaurant_ids: list[int]) -> dict[str, int]:
                 WHERE restaurant.id = ANY($1::int[])
                 GROUP BY restaurant.id, restaurant.rating_count, restaurant.rating_avg
                 HAVING restaurant.rating_count <> count(review.id)
-                   OR abs(restaurant.rating_avg - COALESCE(avg(review.rating), 0)) > 0.01
+                   OR abs(
+                       restaurant.rating_avg - COALESCE(avg(review.rating), 0)
+                   ) > 0.01
             ) mismatched
             """,
             restaurant_ids,
@@ -378,14 +449,21 @@ def main() -> None:
     print_title("DEMONSTRACAO FCCPD: FLUXO COMPLETO")
     print(f"Perfil: {PROFILE} | usuarios simultaneos: {users} | duracao: {duration}")
     print("O teste cria dados temporarios, executa o fluxo e remove os dados ao final.")
+    print_test_plan(users, duration)
     with tempfile.TemporaryDirectory(prefix="foodgram-mvp-") as directory:
         state_path = Path(directory) / "state.json"
         csv_prefix = Path(directory) / "locust"
         print_step(1, 4, "Criando 30 restaurantes e perfis temporarios...")
         restaurant_ids, _ = setup(users, state_path)
+        print_detail("Restaurantes criados:", len(restaurant_ids))
+        print_detail("Perfis preparados:", users)
+        print_detail("Persistencia:", "PostgreSQL via API REST")
         before = asyncio.run(database_snapshot(restaurant_ids))["deadlocks"]
         try:
             print_step(2, 4, "Executando interacoes concorrentes com Locust...")
+            print_detail("Usuarios simultaneos:", users)
+            print_detail("Duracao da carga:", duration)
+            print_detail("API testada:", BACKEND_URL)
             run_locust(
                 [
                     sys.executable,
@@ -409,10 +487,18 @@ def main() -> None:
                 {**os.environ, "LOADTEST_STATE": str(state_path)},
             )
             print_step(3, 4, "Aguardando worker processar eventos de recomendacao...")
+            print("      Outbox pendente -> XADD -> Redis Stream -> XREADGROUP")
+            print("      Processamento + COMMIT no PostgreSQL -> XACK")
             pending_outbox, pending_stream, stream_lag, dead_letter = asyncio.run(
                 wait_for_worker()
             )
+            print_detail("Outbox pendente:", pending_outbox)
+            print_detail("Mensagens sem XACK:", pending_stream)
+            print_detail("Lag do consumer group:", stream_lag)
+            print_detail("Fila de erro:", dead_letter)
             print_step(4, 4, "Validando banco, outbox e Redis...")
+            print("      Conferindo contadores, medias, duplicidades e deadlocks.")
+            print("      Conferindo outbox, mensagens pendentes, lag e dead-letter.")
             snapshot = asyncio.run(database_snapshot(restaurant_ids))
             metrics = parse_metrics(csv_prefix)
             validate_metrics(metrics)

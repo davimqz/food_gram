@@ -49,13 +49,17 @@ afirmação de que o sistema esteja falhando hoje.
 - **Próximo passo:** repetir em ambiente representativo, com limites de CPU, memória, rede e dados.
 - **Status:** aberto, não bloqueante para a Entrega 1.
 
-### R5 — Crescimento de dados operacionais
+### R5 — Durabilidade e crescimento de dados operacionais
 
-- **Evidência:** `outbox_events`, `processed_jobs` e Redis Streams não têm política geral de retenção.
-- **Impacto:** crescimento de armazenamento e operação mais difícil ao longo do tempo.
-- **Mitigação atual:** jobs idempotentes; carga de teste remove dados temporários.
-- **Próximo passo:** retenção/arquivamento, limpeza segura, métricas de backlog e alertas de dead-letter.
-- **Status:** aberto.
+- **Evidência:** o Redis não possui volume persistente no Compose; `outbox_events`,
+  `processed_jobs` e Redis Streams também não têm política geral de retenção.
+- **Impacto:** recriar o Redis pode perder uma mensagem já publicada e ainda não
+  processada; os dados operacionais também podem crescer sem limite.
+- **Mitigação atual:** se a publicação falhar, o evento permanece pendente na outbox;
+  jobs repetidos são idempotentes e a carga de teste remove dados temporários.
+- **Próximo passo:** antes de produção, definir persistência e recuperação do Redis,
+  retenção/arquivamento, métricas de backlog e alertas de dead-letter.
+- **Status:** aberto, não bloqueante para a Entrega 1 single-node.
 
 ### R6 — Cobertura de frontend ainda é pequena
 

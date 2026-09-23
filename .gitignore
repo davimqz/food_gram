@@ -21,8 +21,12 @@ test-results/
 .vscode/
 .idea/
 
-# Local working notes
+# Local working notes and generated artifacts
 personaldocs/
+other/
+.playwright-cli/
+output/
+tmp/
 
 # OS
 .DS_Store

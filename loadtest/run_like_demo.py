@@ -22,6 +22,7 @@ BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
 UNSAFE_URL = os.environ.get("UNSAFE_URL", "http://127.0.0.1:8001")
 RUN_ID = f"{MODE}-{int(time.time() * 1000)}"
 RUN_TOKEN = str(int(time.time() * 1000))[-9:]
+LINE_WIDTH = 88
 
 
 class LikeResult(TypedDict):
@@ -33,11 +34,46 @@ class LikeResult(TypedDict):
 
 
 def print_title(title: str) -> None:
-    print(f"\n{'=' * 72}\n{title}\n{'=' * 72}", flush=True)
+    print(f"\n{'=' * LINE_WIDTH}\n{title}\n{'=' * LINE_WIDTH}", flush=True)
 
 
 def print_step(number: int, total: int, message: str) -> None:
     print(f"[{number}/{total}] {message}", flush=True)
+
+
+def print_detail(label: str, value: str | int) -> None:
+    print(f"      {label:<24} {value}", flush=True)
+
+
+def print_operation(restaurant_id: int) -> None:
+    print("\n      Requisicao enviada por cada usuario:")
+    if MODE == "safe":
+        print_detail("Endpoint:", f"POST /restaurants/{restaurant_id}/like")
+        print_detail("Payload:", '{"user_id": <id do usuario>}')
+        print("\n      Protecoes executadas na mesma transacao:")
+        print("        1. INSERT INTO likes (...) ON CONFLICT DO NOTHING")
+        print("           Impede que o mesmo usuario curta o restaurante duas vezes.")
+        print("        2. UPDATE restaurants")
+        print("           SET like_count = like_count + 1")
+        print("           WHERE id = <restaurant_id>")
+        print("           O PostgreSQL incrementa o valor de forma atomica.")
+    else:
+        print_detail("Endpoint:", f"POST /restaurants/{restaurant_id}/unsafe-like")
+        print_detail("Payload:", '{"user_id": <id do usuario>}')
+        print("\n      Sequencia propositalmente insegura:")
+        print("        1. SELECT like_count FROM restaurants WHERE id = <id>")
+        print("        2. A aplicacao calcula: valor_lido + 1")
+        print("        3. UPDATE restaurants SET like_count = <novo_valor>")
+        print(
+            "           Requisicoes podem ler o mesmo valor e sobrescrever "
+            "umas as outras."
+        )
+
+    print("\n      Como a simultaneidade e criada:")
+    print(
+        "        O Locust prepara um usuario por requisicao e libera todos juntos "
+        "por uma barreira."
+    )
 
 
 def run_locust(command: list[str], environment: dict[str, str]) -> None:
@@ -66,20 +102,37 @@ def print_result(result: LikeResult) -> None:
     distinct_likes = result["unique_like_rows"]
     lost_updates = distinct_likes - like_count
 
-    print_title("RESULTADO DA DEMONSTRACAO")
-    print(f"Modo:                    {result['mode']}")
-    print(f"Likes distintos esperados: {expected}")
-    print(f"Linhas unicas em likes:  {distinct_likes}")
-    print(f"Contador no restaurante: {like_count}")
-    print(f"Falhas HTTP:             {metrics.get('failure_count', 'N/D')}")
-    print(f"Latencia p95 (ms):       {metrics.get('p95_ms', 'N/D')}")
+    print_title("RESULTADO E INTERPRETACAO")
+    print_detail("Modo testado:", result["mode"])
+    print_detail("Likes esperados:", expected)
+    print_detail("Linhas na tabela likes:", distinct_likes)
+    print_detail("Contador do restaurante:", like_count)
+    print_detail("Falhas HTTP:", metrics.get("failure_count", "N/D"))
+    print_detail("Latencia p95:", f"{metrics.get('p95_ms', 'N/D')} ms")
+
+    print("\nLeitura da evidencia:")
+    print(
+        f"  - A tabela likes registrou {distinct_likes} curtida(s) distinta(s); "
+        "as requisicoes chegaram ao banco."
+    )
     if result["mode"] == "safe":
+        print(f"  - O contador terminou em {like_count}, exatamente o total esperado.")
+        print("  - Nenhuma atualizacao foi perdida durante a concorrencia.")
         print("\nVEREDITO: APROVADO - atualizacao atomica preservou todos os likes.")
     else:
+        print(
+            f"  - O contador terminou em {like_count}, embora existam "
+            f"{distinct_likes} linhas de like."
+        )
+        print(
+            f"  - Diferenca observada: {lost_updates} atualizacao(oes) perdida(s) "
+            "por sobrescrita."
+        )
         print(
             "\nVEREDITO: CONDICAO DE CORRIDA REPRODUZIDA - "
             f"{lost_updates} atualizacao(oes) se perdeu(ram) no contador."
         )
+    print("\np95 indica que 95% das respostas terminaram nesse tempo ou mais rapido.")
     print("\nEvidencia tecnica (JSON):")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
@@ -203,14 +256,17 @@ def main() -> None:
         print("Objetivo: confirmar que o contador atomico nao perde atualizacoes.")
     else:
         print("Objetivo: reproduzir uma condicao de corrida de forma controlada.")
+    print(
+        "Comparacao principal: linhas reais na tabela likes x contador salvo "
+        "no restaurante."
+    )
     with tempfile.TemporaryDirectory(prefix="foodgram-like-") as directory:
         state_path = Path(directory) / "state.json"
         csv_prefix = Path(directory) / "locust"
-        print_step(1, 3, "Criando restaurante e usuarios temporarios...")
+        print_step(1, 4, "Preparando dados isolados para a demonstracao...")
         restaurant_id, user_ids = prepare(state_path)
-        print(
-            f"      Restaurante temporario: #{restaurant_id} | usuarios: {len(user_ids)}"
-        )
+        print_detail("Restaurante temporario:", f"#{restaurant_id}")
+        print_detail("Usuarios temporarios:", len(user_ids))
         target = BACKEND_URL if MODE == "safe" else UNSAFE_URL
         environment = {
             **os.environ,
@@ -218,7 +274,11 @@ def main() -> None:
             "LOADTEST_STATE": str(state_path),
         }
         try:
-            print_step(2, 3, "Executando requisicoes concorrentes com Locust...")
+            print_step(2, 4, "Mostrando a operacao que sera testada...")
+            print_operation(restaurant_id)
+            print_step(3, 4, "Disparando as requisicoes simultaneas com Locust...")
+            print_detail("Destino:", target)
+            print_detail("Requisicoes esperadas:", USERS)
             run_locust(
                 [
                     sys.executable,
@@ -241,7 +301,9 @@ def main() -> None:
                 ],
                 environment,
             )
-            print_step(3, 3, "Conferindo contador e registros unicos no PostgreSQL...")
+            print_step(4, 4, "Consultando a evidencia final no PostgreSQL...")
+            print("      SELECT like_count FROM restaurants WHERE id = <id>")
+            print("      SELECT count(*) FROM likes WHERE restaurant_id = <id>")
             observed = asyncio.run(inspect(restaurant_id))
             metrics = locust_metrics(csv_prefix)
             validate_metrics(metrics)

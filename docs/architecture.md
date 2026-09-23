@@ -18,13 +18,17 @@
                   ┌────────▼─────────┐
                   │   PostgreSQL     │
                   └────────┬─────────┘
-                           │ relay
+                           │ lê eventos pendentes
+                    ┌──────▼──────────┐
+                    │ Relay do worker │
+                    └──────┬──────────┘
+                           │ XADD
                     ┌──────▼───────┐
                     │ Redis Stream │
                     └──────┬───────┘
-                           │
+                           │ consumer group
                     ┌──────▼────────────┐
-                    │ Worker de ranking  │
+                    │ Consumer do worker │
                     │ recomendações v1   │
                     └──────┬────────────┘
                            │ persiste
