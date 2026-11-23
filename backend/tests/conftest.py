@@ -18,6 +18,10 @@ TestSessionLocal = async_sessionmaker(
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _prepare_database():
+    if not settings.postgres_db.endswith("_test"):
+        raise RuntimeError(
+            "POSTGRES_DB must end with _test before creating test tables"
+        )
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)

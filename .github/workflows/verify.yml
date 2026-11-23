@@ -55,8 +55,8 @@ jobs:
         run: pip install -r backend/requirements-dev.txt
       - name: Lint and format check
         run: |
-          ruff check backend/app backend/unsafe_demo backend/tests loadtest
-          ruff format --check backend/app backend/unsafe_demo backend/tests loadtest
+          ruff check backend/app backend/unsafe_demo backend/tests backend/unit_tests backend/integration_tests loadtest
+          ruff format --check backend/app backend/unsafe_demo backend/tests backend/unit_tests backend/integration_tests loadtest
       - name: Type check
         working-directory: backend
         run: mypy app unsafe_demo
@@ -74,7 +74,9 @@ jobs:
           pip-audit -r backend/requirements.txt
           pip-audit -r backend/requirements-dev.txt
       - name: Validate Compose configuration
-        run: docker compose -f infra/docker-compose.yml config --quiet
+        run: |
+          docker compose -f infra/docker-compose.yml config --quiet
+          docker compose -f infra/docker-compose.legacy.yml config --quiet
 
   frontend:
     runs-on: ubuntu-latest
@@ -166,3 +168,76 @@ jobs:
           LOADTEST_USERS=5 LOADTEST_DURATION=5s make loadtest-like-safe
           LOADTEST_USERS=5 LOADTEST_DURATION=5s make loadtest-like-unsafe
           LOADTEST_PROFILE=smoke make loadtest-mvp-smoke
+
+  distributed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      POSTGRES_USER: foodgram
+      POSTGRES_PASSWORD: foodgram
+      POSTGRES_DB: foodgram_broker_test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      RABBITMQ_URL: amqp://foodgram:foodgram@localhost:5672/
+      TEST_RABBITMQ: "1"
+      PLAYWRIGHT_EXTERNAL_SERVER: "1"
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
+      BACKEND_INTERNAL_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Start the actual distributed stack
+        run: docker compose -f infra/docker-compose.yml up --build -d --wait --wait-timeout 180
+      - name: Create isolated broker test database
+        run: docker compose -f infra/docker-compose.yml exec -T postgres createdb -U foodgram foodgram_broker_test
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Real broker and database integration
+        working-directory: backend
+        run: pytest -q integration_tests
+      - name: Verify both independent consumers are connected
+        run: |
+          python - <<'PY'
+          import time
+          import httpx
+          for attempt in range(30):
+              try:
+                  response = httpx.get(
+                      "http://127.0.0.1:15672/api/queues/%2F/foodgram.recommendations",
+                      auth=("foodgram", "foodgram"), timeout=5,
+                  )
+                  if response.status_code == 200 and response.json()["consumers"] == 2:
+                      break
+              except httpx.HTTPError:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("Expected two connected recommendation consumers")
+          PY
+      - name: End-to-end against the built containers
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Capture services and broker state
+        if: always()
+        run: |
+          mkdir -p distributed-logs
+          docker compose -f infra/docker-compose.yml ps -a > distributed-logs/services.txt
+          docker compose -f infra/docker-compose.yml logs --no-color > distributed-logs/compose.log
+          docker compose -f infra/docker-compose.yml exec -T rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers > distributed-logs/queues.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: distributed-logs
+          path: distributed-logs
+      - name: Stop the CI stack
+        if: always()
+        run: docker compose -f infra/docker-compose.yml down -v

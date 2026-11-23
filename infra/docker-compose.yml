@@ -1,3 +1,25 @@
+x-database-env: &database-env
+  POSTGRES_USER: foodgram
+  POSTGRES_PASSWORD: foodgram
+  POSTGRES_DB: foodgram
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+
+x-worker: &worker
+  build: ../backend
+  command: ["python", "-m", "app.worker.consumer"]
+  environment: &worker-env
+    <<: *database-env
+    RECOMMENDATION_BROKER: rabbitmq
+    RABBITMQ_URL: amqp://foodgram:foodgram@rabbitmq:5672/
+    RECOMMENDATION_MAX_RETRIES: 5
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:16
@@ -15,81 +37,69 @@ services:
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: foodgram
+      RABBITMQ_DEFAULT_PASS: foodgram
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 10s
+      retries: 20
+
+  migrate:
+    build: ../backend
+    command: ["alembic", "upgrade", "head"]
+    environment: *database-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
 
   backend:
     build: ../backend
-    environment:
-      POSTGRES_USER: foodgram
-      POSTGRES_PASSWORD: foodgram
-      POSTGRES_DB: foodgram
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
+    environment: *database-env
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
-        ]
-      interval: 10s
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+
+  publisher:
+    <<: *worker
+    command: ["python", "-m", "app.worker.publisher"]
 
   worker:
-    build: ../backend
-    command: ["python", "-m", "app.worker.recommendations"]
-    environment:
-      POSTGRES_USER: foodgram
-      POSTGRES_PASSWORD: foodgram
-      POSTGRES_DB: foodgram
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      RECOMMENDATION_WORKER_CONCURRENCY: 4
-      RECOMMENDATION_MAX_RETRIES: 5
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
+    <<: *worker
+
+  worker-2:
+    <<: *worker
 
   unsafe-demo:
     profiles: ["unsafe-demo"]
     build: ../backend
     command: ["uvicorn", "unsafe_demo.main:app", "--host", "0.0.0.0", "--port", "8001"]
     environment:
-      POSTGRES_USER: foodgram
-      POSTGRES_PASSWORD: foodgram
-      POSTGRES_DB: foodgram
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
+      <<: *database-env
       UNSAFE_DEMO_EXPECTED_USERS: ${UNSAFE_DEMO_EXPECTED_USERS:-0}
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   frontend:
     build: ../frontend
@@ -102,9 +112,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
 volumes:
   postgres_data:
+  rabbitmq_data:

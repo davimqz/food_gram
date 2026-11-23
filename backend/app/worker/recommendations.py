@@ -3,51 +3,29 @@ import logging
 import os
 import socket
 from collections.abc import Mapping
-from datetime import UTC, datetime
 from typing import Any, cast
 
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import SessionLocal
-from app.models import OutboxEvent, ProcessedJob
+from app.models import ProcessedJob
 from app.recommendations.engine import recompute_all_recommendations
+from app.worker.outbox import publish_pending
 
 logger = logging.getLogger(__name__)
 RECOMMENDATION_LOCK_ID = 7_101_907
 
 
 async def relay_once(redis: Redis, batch_size: int = 100) -> int:
-    async with SessionLocal() as session, session.begin():
-        events = list(
-            (
-                await session.execute(
-                    select(OutboxEvent)
-                    .where(OutboxEvent.published_at.is_(None))
-                    .order_by(OutboxEvent.id)
-                    .limit(batch_size)
-                    .with_for_update(skip_locked=True)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for event in events:
-            await redis.xadd(
-                settings.recommendation_stream,
-                {
-                    "job_id": f"{event.event_type}:{event.id}",
-                    "event_id": str(event.id),
-                    "event_type": event.event_type,
-                    "attempt": "0",
-                },
-            )
-            event.published_at = datetime.now(UTC)
-        return len(events)
+    async def publish(fields: dict[str, str]) -> None:
+        await redis.xadd(settings.recommendation_stream, cast(Any, fields))
+
+    return await publish_pending(publish, batch_size)
 
 
 async def process_job_in_session(session: AsyncSession, job_id: str) -> bool:

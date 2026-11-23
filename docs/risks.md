@@ -1,5 +1,16 @@
 # Registro de riscos
 
+## Atualização da Entrega 2
+
+O Compose principal separa publicador e consumidores e usa RabbitMQ com filas,
+mensagens e volume persistentes. Os riscos de perda e crescimento de dados do Redis
+abaixo se referem ao Compose legado. A execução do novo Compose ainda depende do CI
+ou de uma máquina com Docker. O lock global continua serializando o recálculo de
+recomendações; um único host, banco e broker continuam sendo pontos de falha.
+Os testes e números históricos abaixo não comprovam a nova arquitetura.
+
+## Referência histórica — Entrega 1
+
 Este documento registra os riscos técnicos identificados na revisão das etapas 1–9.
 O escopo atual é a Entrega 1: execução local, single-node, com identidade de
 demonstração. Severidade indica o impacto caso o risco se materialize; não é uma

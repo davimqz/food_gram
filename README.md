@@ -1,39 +1,40 @@
 # food_gram
 
-Rede social de restaurantes com recomendação personalizada — avaliação, diário de
-visitas, listas, feed social e um Recommendation Engine próprio (não é "restaurante mais
-bem avaliado", é "restaurante que você provavelmente vai gostar").
+Rede social acadêmica de restaurantes com avaliações, diário, follow/likes, feed e
+recomendações personalizadas explicáveis. A identidade de demonstração não autentica
+usuários e deve permanecer restrita ao ambiente local.
 
-Projeto acadêmico de sistemas distribuídos. **Entrega 1**: arquitetura + protótipo
-single-node com concorrência local (ver `ROADMAP.md`). O backend atual cobre usuários,
-restaurantes, avaliações/diário, follow, likes de restaurantes, feed social e
-recomendações assíncronas explicáveis.
+A Entrega 1 está documentada como concluída. A implementação inicial da Entrega 2 separa
+publicador e dois consumidores e utiliza RabbitMQ persistente. A execução distribuída
+completa deve ser validada pelo job `distributed` do CI ou numa máquina com Docker;
+paralelismo de CPU, benchmarks e demonstração de falha ao vivo continuam pendentes.
 
-A Entrega 1 está concluída e validada localmente com testes unitários, E2E, concorrência
-e carga. Limites explícitos: é single-node, a identidade de demonstração não autentica
-usuários e o worker não é um sistema distribuído tolerante a falhas.
+## Rodar com Docker
 
-## Onde procurar o quê
-
-- `ROADMAP.md` — etapas da Entrega 1, o que já está feito e o que falta.
-- `docs/architecture.md` — diagrama, componentes e por que cada tecnologia foi escolhida.
-- `docs/concurrency.md` — onde a concorrência local aparece e como é tratada.
-- `loadtest/README.md` — demonstração Locust reproduzível do lost update e da correção.
-- `docs/communication.md` — REST síncrono vs. fila assíncrona, e por quê.
-- `docs/risks.md` — riscos técnicos identificados, evidências e próximos passos.
-- `ai-log/` — diário de uso de IA por etapa (prompts, decisões aceitas/rejeitadas,
-  justificativa). Ver `ai-log/README.md` para a convenção e o contexto da disciplina.
-
-## Rodando localmente
-
-```bash
-docker compose -f infra/docker-compose.yml up --build
+```sh
+docker compose -f infra/docker-compose.yml up --build -d --wait --wait-timeout 180
 ```
 
-Isso levanta Postgres (`localhost:5432`), Redis (`localhost:6379`), FastAPI
-(`localhost:8000`), Next.js (`localhost:3000`) e o worker de recomendações. Antes da
-primeira subida (ou depois de atualizar o código), aplique as migrações:
+As migrações executam automaticamente antes da API e dos workers. Abra
+`http://localhost:3000`; a API está em `http://localhost:8000/docs` e o RabbitMQ em
+`http://localhost:15672` (`foodgram` / `foodgram`, credenciais locais de demonstração).
+Não é necessário instalar Python ou Node no host para executar esse Compose.
 
-```bash
-cd backend && .venv/bin/alembic upgrade head
-```
+## Documentação
+
+- `ROADMAP.md`: etapas e critérios das duas entregas.
+- `docs/architecture.md`: serviços, diagrama, fluxos, consistência e decisões.
+- `docs/communication.md`: contrato de eventos, confirmação, ACK, retry e DLQ.
+- `docs/execution.md`: testes, execução, migração de instalação Redis e limitações.
+- `docs/concurrency.md`: garantias e medições históricas da Entrega 1.
+- `docs/risks.md`: riscos técnicos e limites atuais.
+- `loadtest/README.md`: carga e demonstração de concorrência da Entrega 1 com Redis.
+- `ai-log/`: prompts, decisões propostas, alterações e validação observada.
+
+## Compatibilidade
+
+A configuração anterior está em `infra/docker-compose.legacy.yml`. O comando
+`python -m app.worker.recommendations` mantém o worker combinado Redis; os novos
+comandos `app.worker.publisher` e `app.worker.consumer` também suportam Redis.
+Drene a fila antiga antes de trocar brokers; não existe fallback automático entre eles.
+Consulte `docs/execution.md` antes de migrar uma instalação com dados existentes.
