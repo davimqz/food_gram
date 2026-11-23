@@ -89,27 +89,27 @@ async def score_recommendations(
     ).all()
 
     grouped: dict[tuple[int, int], list[int]] = defaultdict(list)
-    for review_user_id, restaurant_id, rating in review_rows:
-        grouped[(review_user_id, restaurant_id)].append(rating)
+    for review_user_id, restaurant_id, raw_rating in review_rows:
+        grouped[(review_user_id, restaurant_id)].append(raw_rating)
     averages = _means(grouped)
     user_ratings = {
-        restaurant_id: rating
-        for (review_user_id, restaurant_id), rating in averages.items()
+        restaurant_id: average_rating
+        for (review_user_id, restaurant_id), average_rating in averages.items()
         if review_user_id == user_id
     }
     reviewed_ids = set(user_ratings)
     restaurant_by_id = {restaurant.id: restaurant for restaurant in restaurants}
 
     cuisine_ratings: dict[str, list[float]] = defaultdict(list)
-    for restaurant_id, rating in user_ratings.items():
+    for restaurant_id, average_rating in user_ratings.items():
         restaurant = restaurant_by_id.get(restaurant_id)
         if restaurant is not None:
-            cuisine_ratings[restaurant.cuisine.casefold()].append(rating)
+            cuisine_ratings[restaurant.cuisine.casefold()].append(average_rating)
 
     other_by_user: dict[int, dict[int, float]] = defaultdict(dict)
-    for (other_user_id, restaurant_id), rating in averages.items():
+    for (other_user_id, restaurant_id), average_rating in averages.items():
         if other_user_id != user_id:
-            other_by_user[other_user_id][restaurant_id] = rating
+            other_by_user[other_user_id][restaurant_id] = average_rating
 
     similar_weights: dict[int, float] = {}
     for other_user_id, ratings in other_by_user.items():
