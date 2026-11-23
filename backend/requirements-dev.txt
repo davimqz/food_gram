@@ -3,7 +3,7 @@
 bandit
 httpx
 locust>=2.38,<3
-mypy
+mypy==2.4.1
 pip-audit
 pytest
 pytest-asyncio
