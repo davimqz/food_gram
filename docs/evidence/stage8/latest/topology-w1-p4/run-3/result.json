@@ -1,0 +1,108 @@
+{
+  "scenario": {
+    "name": "topology-w1-p4",
+    "group": "topology",
+    "users": 50,
+    "duration_seconds": 60,
+    "workers": 1,
+    "processes": 4,
+    "repetitions": 5
+  },
+  "repetition": 3,
+  "http": {
+    "create review": {
+      "requests": 50,
+      "failures": 0,
+      "p50_ms": 210.0,
+      "p95_ms": 570.0,
+      "average_ms": 227.00446066024597,
+      "requests_per_second": 0.8442076907140604
+    },
+    "create user": {
+      "requests": 50,
+      "failures": 0,
+      "p50_ms": 130.0,
+      "p95_ms": 450.0,
+      "average_ms": 157.19301191958948,
+      "requests_per_second": 0.8442076907140604
+    },
+    "follow user": {
+      "requests": 674,
+      "failures": 0,
+      "p50_ms": 120.0,
+      "p95_ms": 390.0,
+      "average_ms": 142.42119450601942,
+      "requests_per_second": 11.379919670825535
+    },
+    "identify user": {
+      "requests": 1406,
+      "failures": 0,
+      "p50_ms": 80.0,
+      "p95_ms": 350.0,
+      "average_ms": 113.96035478163263,
+      "requests_per_second": 23.73912026287938
+    },
+    "like restaurant": {
+      "requests": 1044,
+      "failures": 0,
+      "p50_ms": 130.0,
+      "p95_ms": 420.0,
+      "average_ms": 163.0496865134432,
+      "requests_per_second": 17.62705658210958
+    },
+    "read feed": {
+      "requests": 1051,
+      "failures": 0,
+      "p50_ms": 99.0,
+      "p95_ms": 370.0,
+      "average_ms": 132.18490626166542,
+      "requests_per_second": 17.745245658809548
+    },
+    "read recommendations": {
+      "requests": 1348,
+      "failures": 0,
+      "p50_ms": 110.0,
+      "p95_ms": 380.0,
+      "average_ms": 139.71504444880634,
+      "requests_per_second": 22.75983934165107
+    },
+    "Aggregated": {
+      "requests": 5623,
+      "failures": 0,
+      "p50_ms": 100.0,
+      "p95_ms": 390.0,
+      "average_ms": 137.45618116077853,
+      "requests_per_second": 94.93959689770323
+    }
+  },
+  "jobs": {
+    "count": 50,
+    "median_ms": 1141.7375,
+    "p95_ms": 1544.067,
+    "minimum_ms": 718.902,
+    "maximum_ms": 1614.962
+  },
+  "queue": {
+    "peak_ready": 31,
+    "peak_unacknowledged": 1,
+    "drain_seconds_after_locust": 3.787468528997124
+  },
+  "resources": {
+    "peak_cpu_percent": 347.35,
+    "peak_memory_bytes": 295174144.0
+  },
+  "invariants": {
+    "like_counter_mismatches": 0,
+    "rating_aggregate_mismatches": 0,
+    "duplicate_likes": 0,
+    "deadlocks_during_run": 0,
+    "processed_jobs": 50,
+    "event_count": 50,
+    "queue_ready": 0,
+    "queue_unacknowledged": 0,
+    "dead_letter": 0,
+    "pipeline_seconds": 57.509198,
+    "pipeline_events_per_second": 0.8694261394499015
+  },
+  "verdict": "approved"
+}

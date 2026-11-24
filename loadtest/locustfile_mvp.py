@@ -7,6 +7,8 @@ from pathlib import Path
 from gevent.lock import Semaphore
 from locust import HttpUser, between, task
 
+random.seed(int(os.environ.get("LOCUST_RANDOM_SEED", "20261123")))
+
 state = json.loads(Path(os.environ["LOADTEST_STATE"]).read_text())
 profiles: list[dict[str, int | str]] = state["profiles"]
 restaurants: list[dict[str, int | str]] = state["restaurants"]

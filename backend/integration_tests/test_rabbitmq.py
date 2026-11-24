@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.main import app
-from app.models import OutboxEvent, ProcessedJob, RecommendationRun
+from app.models import OutboxEvent, ProcessedJob, Recommendation, RecommendationRun
 from app.worker import rabbitmq
 from app.worker.outbox import publish_pending
 
@@ -35,6 +35,7 @@ async def broker(monkeypatch):
     name = f"foodgram.test.{uuid4().hex}"
     monkeypatch.setattr(settings, "recommendation_queue", name)
     monkeypatch.setattr(settings, "recommendation_dead_letter_queue", f"{name}.dead")
+    monkeypatch.setattr(settings, "recommendation_process_count", 1)
     connection = await aio_pika.connect(settings.rabbitmq_url)
     try:
         channel = await connection.channel(
@@ -127,6 +128,84 @@ async def test_backlog_reconnect_and_duplicate_have_one_effect(broker):
         body = (await client.get(f"/recommendations?user_id={user_id}")).json()
         assert body["status"] == "ready"
         assert [item["restaurant"]["id"] for item in body["items"]] == [candidate_id]
+
+
+async def test_older_event_processed_last_recomputes_current_state(broker):
+    _, channel, queue = broker
+    user_id, _, first_event_id = await seeded_review()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        restaurant = await client.post(
+            "/restaurants",
+            json={
+                "name": "Second visited",
+                "cuisine": "regional",
+                "price_range": 2,
+                "address": "Test",
+            },
+        )
+        response = await client.post(
+            "/reviews",
+            json={
+                "user_id": user_id,
+                "restaurant_id": restaurant.json()["id"],
+                "rating": 4,
+            },
+        )
+        assert response.status_code == 201
+
+    async with SessionLocal() as session:
+        event_ids = list(
+            (
+                await session.execute(select(OutboxEvent.id).order_by(OutboxEvent.id))
+            ).scalars()
+        )
+    assert event_ids[0] == first_event_id
+    later_event_id = event_ids[1]
+
+    def event(event_id):
+        return {
+            "schema_version": "1",
+            "event_id": str(event_id),
+            "event_type": "review.created",
+            "job_id": f"review.created:{event_id}",
+            "attempt": "0",
+        }
+
+    await rabbitmq.publish_event(channel, event(later_event_id))
+    await rabbitmq.handle_message(channel, await get_message(queue))
+    async with SessionLocal() as session:
+        after_newer = list(
+            (
+                await session.execute(
+                    select(
+                        Recommendation.user_id,
+                        Recommendation.restaurant_id,
+                        Recommendation.total_score,
+                    ).order_by(Recommendation.user_id, Recommendation.restaurant_id)
+                )
+            ).all()
+        )
+
+    await rabbitmq.publish_event(channel, event(first_event_id))
+    await rabbitmq.handle_message(channel, await get_message(queue))
+    async with SessionLocal() as session:
+        after_older = list(
+            (
+                await session.execute(
+                    select(
+                        Recommendation.user_id,
+                        Recommendation.restaurant_id,
+                        Recommendation.total_score,
+                    ).order_by(Recommendation.user_id, Recommendation.restaurant_id)
+                )
+            ).all()
+        )
+        processed = await session.scalar(select(func.count()).select_from(ProcessedJob))
+
+    assert after_older == after_newer
+    assert processed == 2
 
 
 async def test_unacked_delivery_returns_after_channel_closes(broker):

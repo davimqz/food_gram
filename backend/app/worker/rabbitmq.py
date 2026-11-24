@@ -1,8 +1,13 @@
 """Confirmed persistent messages, manual ACKs and bounded application retries."""
 
+import asyncio
 import json
 import logging
+import os
+import socket
+import time
 from collections.abc import Mapping
+from typing import Literal
 
 import aio_pika
 from aio_pika.abc import AbstractChannel, AbstractIncomingMessage, AbstractQueue
@@ -12,6 +17,28 @@ from app.config import settings
 from app.worker.recommendations import process_job
 
 logger = logging.getLogger(__name__)
+
+
+def worker_id() -> str:
+    return f"{socket.gethostname()}-{os.getpid()}"
+
+
+async def fault_demo_hold(
+    point: Literal["before_process", "after_commit_before_ack"], job_id: str
+) -> None:
+    if settings.recommendation_fault_demo_mode != point:
+        return
+    seconds = settings.recommendation_fault_demo_seconds
+    if seconds <= 0:
+        return
+    logger.warning(
+        "event=fault_hold point=%s job_id=%s worker_id=%s seconds=%.3f",
+        point,
+        job_id,
+        worker_id(),
+        seconds,
+    )
+    await asyncio.sleep(seconds)
 
 
 async def declare_queues(channel: AbstractChannel) -> AbstractQueue:
@@ -93,8 +120,26 @@ async def handle_message(
         logger.warning("invalid recommendation event sent to dead-letter queue")
         return
 
+    job_id = fields["job_id"]
+    redelivered = bool(getattr(message, "redelivered", False))
+    started = time.perf_counter()
+    logger.info(
+        "event=job_received job_id=%s worker_id=%s attempt=%s redelivered=%s",
+        job_id,
+        worker_id(),
+        fields["attempt"],
+        redelivered,
+    )
+    await fault_demo_hold("before_process", job_id)
+    logger.info(
+        "event=job_processing_started job_id=%s worker_id=%s redelivered=%s",
+        job_id,
+        worker_id(),
+        redelivered,
+    )
+
     try:
-        processed = await process_job(fields["job_id"])
+        processed = await process_job(job_id)
     except Exception as exc:
         attempt = int(fields["attempt"]) + 1
         fields["attempt"] = str(attempt)
@@ -109,13 +154,36 @@ async def handle_message(
         await publish_event(channel, fields, destination)
         await message.ack()
         logger.exception(
-            "job failed job_id=%s attempt=%s destination=%s",
-            fields["job_id"],
+            "event=job_failed job_id=%s worker_id=%s attempt=%s destination=%s "
+            "duration_ms=%.3f",
+            job_id,
+            worker_id(),
             attempt,
             destination,
+            (time.perf_counter() - started) * 1000,
         )
         return
 
     # process_job commits both the result and its idempotency key before returning.
+    duration_ms = (time.perf_counter() - started) * 1000
+    logger.info(
+        "event=job_committed job_id=%s worker_id=%s processed=%s "
+        "redelivered=%s duration_ms=%.3f",
+        job_id,
+        worker_id(),
+        processed,
+        redelivered,
+        duration_ms,
+    )
+    if processed:
+        await fault_demo_hold("after_commit_before_ack", job_id)
     await message.ack()
-    logger.info("job committed job_id=%s processed=%s", fields["job_id"], processed)
+    logger.info(
+        "event=job_acked job_id=%s worker_id=%s processed=%s redelivered=%s "
+        "duration_ms=%.3f",
+        job_id,
+        worker_id(),
+        processed,
+        redelivered,
+        (time.perf_counter() - started) * 1000,
+    )

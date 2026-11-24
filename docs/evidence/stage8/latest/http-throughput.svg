@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="440">
+<rect width="100%" height="100%" fill="white"/>
+<text x="500.0" y="28" text-anchor="middle" font-family="sans-serif" font-size="18">Throughput HTTP mediano por cenário</text>
+<line x1="70" y1="50" x2="70" y2="330" stroke="#333"/>
+<line x1="70" y1="330" x2="980" y2="330" stroke="#333"/>
+<rect x="78.0" y="287.9" width="96.5" height="42.1" fill="#2563eb"/>
+<text x="126.2" y="281.9" text-anchor="middle" font-family="sans-serif" font-size="11">25.52 req/s</text>
+<text x="126.2" y="348" text-anchor="end" transform="rotate(-35 126.2 348)" font-family="sans-serif" font-size="10">growth-u10</text>
+<rect x="190.5" y="50.0" width="96.5" height="280.0" fill="#2563eb"/>
+<text x="238.8" y="44.0" text-anchor="middle" font-family="sans-serif" font-size="11">169.72 req/s</text>
+<text x="238.8" y="348" text-anchor="end" transform="rotate(-35 238.8 348)" font-family="sans-serif" font-size="10">growth-u100</text>
+<rect x="303.0" y="138.0" width="96.5" height="192.0" fill="#2563eb"/>
+<text x="351.2" y="132.0" text-anchor="middle" font-family="sans-serif" font-size="11">116.40 req/s</text>
+<text x="351.2" y="348" text-anchor="end" transform="rotate(-35 351.2 348)" font-family="sans-serif" font-size="10">growth-u50</text>
+<rect x="415.5" y="138.1" width="96.5" height="191.9" fill="#2563eb"/>
+<text x="463.8" y="132.1" text-anchor="middle" font-family="sans-serif" font-size="11">116.30 req/s</text>
+<text x="463.8" y="348" text-anchor="end" transform="rotate(-35 463.8 348)" font-family="sans-serif" font-size="10">topology-w1-p1</text>
+<rect x="528.0" y="155.3" width="96.5" height="174.7" fill="#2563eb"/>
+<text x="576.2" y="149.3" text-anchor="middle" font-family="sans-serif" font-size="11">105.92 req/s</text>
+<text x="576.2" y="348" text-anchor="end" transform="rotate(-35 576.2 348)" font-family="sans-serif" font-size="10">topology-w1-p2</text>
+<rect x="640.5" y="173.4" width="96.5" height="156.6" fill="#2563eb"/>
+<text x="688.8" y="167.4" text-anchor="middle" font-family="sans-serif" font-size="11">94.94 req/s</text>
+<text x="688.8" y="348" text-anchor="end" transform="rotate(-35 688.8 348)" font-family="sans-serif" font-size="10">topology-w1-p4</text>
+<rect x="753.0" y="148.5" width="96.5" height="181.5" fill="#2563eb"/>
+<text x="801.2" y="142.5" text-anchor="middle" font-family="sans-serif" font-size="11">110.00 req/s</text>
+<text x="801.2" y="348" text-anchor="end" transform="rotate(-35 801.2 348)" font-family="sans-serif" font-size="10">topology-w2-p1</text>
+<rect x="865.5" y="151.2" width="96.5" height="178.8" fill="#2563eb"/>
+<text x="913.8" y="145.2" text-anchor="middle" font-family="sans-serif" font-size="11">108.37 req/s</text>
+<text x="913.8" y="348" text-anchor="end" transform="rotate(-35 913.8 348)" font-family="sans-serif" font-size="10">topology-w2-p2</text>
+</svg>

@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import os
+import socket
 from typing import Literal
 
 import aio_pika
@@ -15,8 +17,16 @@ logger = logging.getLogger(__name__)
 Role = Literal["publisher", "consumer"]
 
 
+def connection_name(role: Role) -> str:
+    return f"foodgram-{role}-{socket.gethostname()}-{os.getpid()}"
+
+
 async def rabbitmq_session(role: Role) -> None:
-    connection = await aio_pika.connect(settings.rabbitmq_url, timeout=10)
+    connection = await aio_pika.connect(
+        settings.rabbitmq_url,
+        timeout=10,
+        client_properties={"connection_name": connection_name(role)},
+    )
     async with connection:
         channel = await connection.channel(
             publisher_confirms=True, on_return_raises=True
@@ -33,8 +43,8 @@ async def rabbitmq_session(role: Role) -> None:
                 if await publish_pending(publish) == 0:
                     await asyncio.sleep(0.5)
         else:
-            # One in-flight job per process: the global DB lock deliberately
-            # serializes ranking writes. CPU parallelism is a separate milestone.
+            # One in-flight job per consumer: the global DB lock serializes ranking
+            # writes, while each job may split CPU scoring across child processes.
             await channel.set_qos(prefetch_count=1)
             async with queue.iterator(no_ack=False) as messages:
                 async for message in messages:
@@ -55,15 +65,18 @@ async def redis_session(role: Role) -> None:
 
 async def run_service(role: Role) -> None:
     logging.basicConfig(level=logging.INFO)
-    while True:
-        try:
-            logger.info(
-                "starting role=%s broker=%s", role, settings.recommendation_broker
-            )
-            if settings.recommendation_broker == "rabbitmq":
-                await rabbitmq_session(role)
-            else:
-                await redis_session(role)
-        except Exception:
-            logger.exception("service failed role=%s; reconnecting", role)
-            await asyncio.sleep(settings.recommendation_reconnect_delay)
+    try:
+        while True:
+            try:
+                logger.info(
+                    "starting role=%s broker=%s", role, settings.recommendation_broker
+                )
+                if settings.recommendation_broker == "rabbitmq":
+                    await rabbitmq_session(role)
+                else:
+                    await redis_session(role)
+            except Exception:
+                logger.exception("service failed role=%s; reconnecting", role)
+                await asyncio.sleep(settings.recommendation_reconnect_delay)
+    finally:
+        recommendations.shutdown_recommendation_executor()

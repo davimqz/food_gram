@@ -1,0 +1,2 @@
+Attaching to foodgram-fault-demo-before-process_publisher_1
+publisher_1    | INFO:app.worker.runtime:starting role=publisher broker=rabbitmq

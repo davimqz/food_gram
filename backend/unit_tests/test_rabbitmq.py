@@ -26,6 +26,7 @@ def delivery(body=None):
     return SimpleNamespace(
         body=json.dumps(event()).encode() if body is None else body,
         message_id="review.created:12",
+        redelivered=False,
         ack=AsyncMock(),
     )
 
@@ -96,6 +97,99 @@ async def test_ack_happens_only_after_commit_including_duplicates(
     await rabbitmq.handle_message(ch, msg)
     msg.ack.assert_awaited_once()
     ch.default_exchange.publish.assert_not_awaited()
+
+
+async def test_fault_demo_is_disabled_by_default(monkeypatch):
+    monkeypatch.setattr(settings, "recommendation_fault_demo_mode", "none")
+    monkeypatch.setattr(settings, "recommendation_fault_demo_seconds", 10.0)
+    sleep = AsyncMock()
+    monkeypatch.setattr(rabbitmq.asyncio, "sleep", sleep)
+    monkeypatch.setattr(rabbitmq, "process_job", AsyncMock(return_value=True))
+    msg = delivery()
+
+    await rabbitmq.handle_message(channel(), msg)
+
+    sleep.assert_not_awaited()
+    msg.ack.assert_awaited_once()
+
+
+async def test_structured_lifecycle_logs_include_identity_and_redelivery(
+    monkeypatch, caplog
+):
+    monkeypatch.setattr(settings, "recommendation_fault_demo_mode", "none")
+    monkeypatch.setattr(rabbitmq, "process_job", AsyncMock(return_value=True))
+    monkeypatch.setattr(rabbitmq, "worker_id", lambda: "worker-test-123")
+    msg = delivery()
+    msg.redelivered = True
+
+    with caplog.at_level("INFO", logger=rabbitmq.__name__):
+        await rabbitmq.handle_message(channel(), msg)
+
+    lifecycle = "\n".join(caplog.messages)
+    assert (
+        "event=job_received job_id=review.created:12 "
+        "worker_id=worker-test-123 attempt=0 redelivered=True"
+    ) in lifecycle
+    assert (
+        "event=job_processing_started job_id=review.created:12 "
+        "worker_id=worker-test-123 redelivered=True"
+    ) in lifecycle
+    assert "event=job_committed job_id=review.created:12" in lifecycle
+    assert "processed=True redelivered=True" in lifecycle
+    assert "event=job_acked job_id=review.created:12" in lifecycle
+
+
+async def test_before_process_fault_hold_precedes_commit(monkeypatch):
+    monkeypatch.setattr(settings, "recommendation_fault_demo_mode", "before_process")
+    monkeypatch.setattr(settings, "recommendation_fault_demo_seconds", 3.0)
+    order = []
+
+    async def sleep(seconds):
+        order.append(("hold", seconds))
+
+    async def process(job_id):
+        order.append(("process", job_id))
+        return True
+
+    monkeypatch.setattr(rabbitmq.asyncio, "sleep", sleep)
+    monkeypatch.setattr(rabbitmq, "process_job", process)
+    msg = delivery()
+
+    await rabbitmq.handle_message(channel(), msg)
+
+    assert order == [("hold", 3.0), ("process", "review.created:12")]
+    msg.ack.assert_awaited_once()
+
+
+async def test_after_commit_fault_hold_precedes_ack(monkeypatch):
+    monkeypatch.setattr(
+        settings, "recommendation_fault_demo_mode", "after_commit_before_ack"
+    )
+    monkeypatch.setattr(settings, "recommendation_fault_demo_seconds", 4.0)
+    msg = delivery()
+    order = []
+
+    async def process(job_id):
+        order.append(("commit", job_id))
+        return True
+
+    async def sleep(seconds):
+        msg.ack.assert_not_awaited()
+        order.append(("hold", seconds))
+
+    monkeypatch.setattr(rabbitmq, "process_job", process)
+    monkeypatch.setattr(rabbitmq.asyncio, "sleep", sleep)
+
+    await rabbitmq.handle_message(channel(), msg)
+
+    assert order == [("commit", "review.created:12"), ("hold", 4.0)]
+    msg.ack.assert_awaited_once()
+
+
+def test_connection_name_identifies_role_host_and_process(monkeypatch):
+    monkeypatch.setattr(runtime.socket, "gethostname", lambda: "worker-host")
+    monkeypatch.setattr(runtime.os, "getpid", lambda: 4321)
+    assert runtime.connection_name("consumer") == "foodgram-consumer-worker-host-4321"
 
 
 @pytest.mark.parametrize("attempt,dead", [("0", False), ("4", True)])

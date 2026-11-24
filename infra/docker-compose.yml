@@ -1,7 +1,7 @@
 x-database-env: &database-env
   POSTGRES_USER: foodgram
   POSTGRES_PASSWORD: foodgram
-  POSTGRES_DB: foodgram
+  POSTGRES_DB: ${FOODGRAM_APP_DB:-foodgram}
   POSTGRES_HOST: postgres
   POSTGRES_PORT: 5432
 
@@ -13,6 +13,7 @@ x-worker: &worker
     RECOMMENDATION_BROKER: rabbitmq
     RABBITMQ_URL: amqp://foodgram:foodgram@rabbitmq:5672/
     RECOMMENDATION_MAX_RETRIES: 5
+    RECOMMENDATION_PROCESS_COUNT: ${RECOMMENDATION_PROCESS_COUNT:-2}
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -26,13 +27,13 @@ services:
     environment:
       POSTGRES_USER: foodgram
       POSTGRES_PASSWORD: foodgram
-      POSTGRES_DB: foodgram
+      POSTGRES_DB: ${FOODGRAM_APP_DB:-foodgram}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${FOODGRAM_POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U foodgram -d foodgram"]
+      test: ["CMD-SHELL", "pg_isready -U foodgram -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -44,8 +45,8 @@ services:
       RABBITMQ_DEFAULT_USER: foodgram
       RABBITMQ_DEFAULT_PASS: foodgram
     ports:
-      - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:${FOODGRAM_RABBITMQ_HOST_PORT:-5672}:5672"
+      - "127.0.0.1:${FOODGRAM_RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -67,7 +68,7 @@ services:
     build: ../backend
     environment: *database-env
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${FOODGRAM_BACKEND_HOST_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -96,7 +97,7 @@ services:
       <<: *database-env
       UNSAFE_DEMO_EXPECTED_USERS: ${UNSAFE_DEMO_EXPECTED_USERS:-0}
     ports:
-      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:${FOODGRAM_UNSAFE_DEMO_HOST_PORT:-8001}:8001"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -106,7 +107,7 @@ services:
     environment:
       BACKEND_INTERNAL_URL: http://backend:8000
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${FOODGRAM_FRONTEND_HOST_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy

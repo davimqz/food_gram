@@ -93,3 +93,22 @@ estiver publicado localmente na porta `5433`, ajuste `POSTGRES_PORT` como explic
 O perfil `100` falha automaticamente se houver inconsistência/5xx, p95 geral maior ou
 igual a 1 s, ou p95 de `GET /recommendations` maior ou igual a 500 ms. O CI usa apenas o
 perfil `smoke` de 5 usuários por 10 s.
+
+## Entrega 2 — fault tolerance e benchmark RabbitMQ
+
+Os executores novos não usam o banco nem os volumes do stack principal:
+
+```sh
+make fault-tolerance-smoke
+make fault-tolerance-demo
+make benchmark-distributed-smoke
+make benchmark-distributed
+```
+
+O fault demo mata somente o container que registrou a pausa do job sem ACK e exige
+redelivery, idempotência e recuperação dos dois consumidores. O benchmark completo
+recria `foodgram_benchmark` a cada rodada e executa oito cenários × cinco repetições.
+Não altere os prefixos de segurança para apontar esses scripts a dados reais.
+
+Veja [`docs/fault-tolerance.md`](../docs/fault-tolerance.md) e
+[`docs/benchmark.md`](../docs/benchmark.md).

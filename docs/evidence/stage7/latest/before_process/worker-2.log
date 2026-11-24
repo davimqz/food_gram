@@ -1,0 +1,7 @@
+Attaching to foodgram-fault-demo-before-process_worker-2_1
+worker-2_1     | INFO:app.worker.runtime:starting role=consumer broker=rabbitmq
+worker-2_1     | INFO:app.worker.rabbitmq:event=job_received job_id=review.created:1 worker_id=1fad3d97e2cc-1 attempt=0 redelivered=True
+worker-2_1     | WARNING:app.worker.rabbitmq:event=fault_hold point=before_process job_id=review.created:1 worker_id=1fad3d97e2cc-1 seconds=15.000
+worker-2_1     | INFO:app.worker.rabbitmq:event=job_processing_started job_id=review.created:1 worker_id=1fad3d97e2cc-1 redelivered=True
+worker-2_1     | INFO:app.worker.rabbitmq:event=job_committed job_id=review.created:1 worker_id=1fad3d97e2cc-1 processed=True redelivered=True duration_ms=15090.133
+worker-2_1     | INFO:app.worker.rabbitmq:event=job_acked job_id=review.created:1 worker_id=1fad3d97e2cc-1 processed=True redelivered=True duration_ms=15090.390

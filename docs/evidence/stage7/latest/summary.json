@@ -1,0 +1,130 @@
+{
+  "profile": "full",
+  "results": [
+    {
+      "mode": "before_process",
+      "project": "foodgram-fault-demo-before-process",
+      "job_id": "review.created:1",
+      "killed_service": "worker",
+      "survivor_service": "worker-2",
+      "before": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 1,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 0,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "pending",
+        "candidate_present": false
+      },
+      "during": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 1,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 0,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "pending",
+        "candidate_present": false
+      },
+      "after_recovery": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 0,
+          "consumers": 1
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "final": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 0,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "holder_fault_logged": true,
+      "survivor_redelivery_logged": true,
+      "verdict": "approved"
+    },
+    {
+      "mode": "after_commit_before_ack",
+      "project": "foodgram-fault-demo-after-commit-before-ack",
+      "job_id": "review.created:1",
+      "killed_service": "worker",
+      "survivor_service": "worker-2",
+      "before": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 1,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "during": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 1,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "after_recovery": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 0,
+          "consumers": 1
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "final": {
+        "queue": {
+          "ready": 0,
+          "unacknowledged": 0,
+          "consumers": 2
+        },
+        "dead_letter": 0,
+        "processed_jobs": 1,
+        "outbox_published": true,
+        "duplicate_recommendations": 0,
+        "ranking_status": "ready",
+        "candidate_present": true
+      },
+      "holder_fault_logged": true,
+      "survivor_redelivery_logged": true,
+      "verdict": "approved"
+    }
+  ],
+  "verdict": "approved"
+}
