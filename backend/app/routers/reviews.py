@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import Numeric, cast, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,19 +48,18 @@ async def create_review(
         )
     )
 
-    # Update atomico: a nova media eh calculada em cima do valor atual da linha no
-    # banco (rating_avg, rating_count), num unico UPDATE. Nao ha ciclo
-    # ler-calcular-escrever na aplicacao, entao duas avaliacoes concorrentes no mesmo
-    # restaurante nao perdem uma atualizacao (ver docs/concurrency.md).
+    # Sum and count are exact integers updated in one statement. The displayed average
+    # is derived from them, so concurrent reviews cannot lose updates and repeated
+    # two-decimal rounding cannot accumulate drift.
+    new_rating_sum = Restaurant.rating_sum + payload.rating
+    new_rating_count = Restaurant.rating_count + 1
     await session.execute(
         update(Restaurant)
         .where(Restaurant.id == payload.restaurant_id)
         .values(
-            rating_avg=(
-                (Restaurant.rating_avg * Restaurant.rating_count + payload.rating)
-                / (Restaurant.rating_count + 1)
-            ),
-            rating_count=Restaurant.rating_count + 1,
+            rating_sum=new_rating_sum,
+            rating_count=new_rating_count,
+            rating_avg=cast(new_rating_sum, Numeric(10, 2)) / new_rating_count,
         )
     )
 

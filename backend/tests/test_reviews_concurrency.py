@@ -9,7 +9,9 @@ import asyncio
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.database import SessionLocal
 from app.main import app
+from app.models import Restaurant
 
 
 @pytest.fixture
@@ -43,8 +45,7 @@ async def test_concurrent_reviews_do_not_lose_updates(real_client):
     )
     restaurant_id = restaurant_resp.json()["id"]
 
-    n = 20
-    rating = 4
+    ratings = [4, 5, 4, 3, 2, 5, 4, 1, 2, 1, 3, 3, 3, 2, 3, 3, 2, 3, 3, 3]
 
     try:
         results = await asyncio.gather(
@@ -57,7 +58,7 @@ async def test_concurrent_reviews_do_not_lose_updates(real_client):
                         "rating": rating,
                     },
                 )
-                for _ in range(n)
+                for rating in ratings
             ]
         )
         assert all(r.status_code == 201 for r in results)
@@ -65,8 +66,12 @@ async def test_concurrent_reviews_do_not_lose_updates(real_client):
         final = await real_client.get(f"/restaurants/{restaurant_id}")
         body = final.json()
 
-        assert body["rating_count"] == n
-        assert float(body["rating_avg"]) == float(rating)
+        assert body["rating_count"] == len(ratings)
+        assert float(body["rating_avg"]) == sum(ratings) / len(ratings)
+        async with SessionLocal() as session:
+            stored = await session.get(Restaurant, restaurant_id)
+            assert stored is not None
+            assert stored.rating_sum == sum(ratings)
     finally:
         await real_client.delete(f"/restaurants/{restaurant_id}")
         await real_client.delete(f"/users/{user_id}")

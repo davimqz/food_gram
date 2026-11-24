@@ -43,6 +43,7 @@ class Restaurant(Base):
     neighborhood: Mapped[str | None] = mapped_column(String(80), nullable=True)
     rating_avg: Mapped[float] = mapped_column(Numeric(3, 2), default=0)
     rating_count: Mapped[int] = mapped_column(default=0)
+    rating_sum: Mapped[int] = mapped_column(default=0)
     like_count: Mapped[int] = mapped_column(default=0, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -57,6 +58,12 @@ class Restaurant(Base):
             "price_range BETWEEN 1 AND 4", name="ck_restaurant_price_range"
         ),
         CheckConstraint("rating_count >= 0", name="ck_restaurant_rating_count"),
+        CheckConstraint(
+            "rating_sum >= rating_count", name="ck_restaurant_rating_sum_min"
+        ),
+        CheckConstraint(
+            "rating_sum <= rating_count * 5", name="ck_restaurant_rating_sum_max"
+        ),
         CheckConstraint("like_count >= 0", name="ck_restaurant_like_count"),
     )
 

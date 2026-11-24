@@ -3,6 +3,9 @@ import logging
 import os
 import socket
 from collections.abc import Mapping
+from concurrent.futures import Executor, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from multiprocessing import get_context
 from typing import Any, cast
 
 from redis.asyncio import Redis
@@ -19,6 +22,33 @@ from app.worker.outbox import publish_pending
 
 logger = logging.getLogger(__name__)
 RECOMMENDATION_LOCK_ID = 7_101_907
+_process_pool: ProcessPoolExecutor | None = None
+
+
+def recommendation_executor() -> ProcessPoolExecutor | None:
+    global _process_pool
+    if settings.recommendation_process_count == 1:
+        return None
+    if _process_pool is None:
+        _process_pool = ProcessPoolExecutor(
+            max_workers=settings.recommendation_process_count,
+            mp_context=get_context("spawn"),
+        )
+    return _process_pool
+
+
+def shutdown_recommendation_executor() -> None:
+    global _process_pool
+    if _process_pool is not None:
+        _process_pool.shutdown(wait=True, cancel_futures=True)
+        _process_pool = None
+
+
+def discard_broken_recommendation_executor() -> None:
+    global _process_pool
+    if _process_pool is not None:
+        _process_pool.shutdown(wait=False, cancel_futures=True)
+        _process_pool = None
 
 
 async def relay_once(redis: Redis, batch_size: int = 100) -> int:
@@ -28,10 +58,15 @@ async def relay_once(redis: Redis, batch_size: int = 100) -> int:
     return await publish_pending(publish, batch_size)
 
 
-async def process_job_in_session(session: AsyncSession, job_id: str) -> bool:
-    # Até quatro jobs podem estar em andamento, mas a substituição completa da tabela
-    # não pode se sobrepor com segurança. O lock transacional do PostgreSQL serializa
-    # a etapa de recálculo e commit.
+async def process_job_in_session(
+    session: AsyncSession,
+    job_id: str,
+    *,
+    process_count: int = 1,
+    executor: Executor | None = None,
+) -> bool:
+    # Multiple consumers may receive work, but complete ranking generations cannot
+    # overlap. CPU work inside one generation may still use multiple processes.
     await session.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),
         {"lock_id": RECOMMENDATION_LOCK_ID},
@@ -46,13 +81,26 @@ async def process_job_in_session(session: AsyncSession, job_id: str) -> bool:
     ).scalar_one_or_none()
     if claimed is None:
         return False
-    await recompute_all_recommendations(session)
+    try:
+        await recompute_all_recommendations(
+            session,
+            process_count=process_count,
+            executor=executor,
+        )
+    except BrokenProcessPool:
+        discard_broken_recommendation_executor()
+        raise
     return True
 
 
 async def process_job(job_id: str) -> bool:
     async with SessionLocal() as session, session.begin():
-        return await process_job_in_session(session, job_id)
+        return await process_job_in_session(
+            session,
+            job_id,
+            process_count=settings.recommendation_process_count,
+            executor=recommendation_executor(),
+        )
 
 
 async def handle_message(
@@ -156,6 +204,7 @@ async def run() -> None:
     try:
         await asyncio.gather(relay_forever(redis), consume_forever(redis))
     finally:
+        shutdown_recommendation_executor()
         await redis.aclose()
 
 

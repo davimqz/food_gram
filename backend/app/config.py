@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     recommendation_publish_timeout: float = Field(default=10.0, gt=0)
     recommendation_reconnect_delay: float = Field(default=2.0, gt=0)
     recommendation_worker_concurrency: int = Field(default=4, ge=1)
+    recommendation_process_count: int = Field(default=2, ge=1, le=32)
+    recommendation_fault_demo_mode: Literal[
+        "none",
+        "before_process",
+        "after_commit_before_ack",
+    ] = "none"
+    recommendation_fault_demo_seconds: float = Field(default=0.0, ge=0, le=60)
     recommendation_max_retries: int = Field(default=5, ge=1)
     unsafe_demo_expected_users: int = 0
 

@@ -75,6 +75,15 @@ async def test_restaurant_like_count_cannot_be_negative(db_session):
         await db_session.flush()
 
 
+async def test_restaurant_rating_sum_must_match_rating_bounds(db_session):
+    restaurant = await _make_restaurant(db_session, "invalid_rating_sum")
+    restaurant.rating_count = 2
+    restaurant.rating_sum = 11
+
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+
+
 async def test_user_can_review_same_restaurant_more_than_once(db_session):
     """Diário de visitas: revisitar e reavaliar não é um erro, é o produto."""
     user = await _make_user(db_session, "diary")

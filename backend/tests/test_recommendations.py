@@ -1,13 +1,17 @@
+import pytest
 from sqlalchemy import select
 
 from app.models import OutboxEvent, Restaurant
 from app.recommendations.engine import (
     NEUTRAL,
+    load_recommendation_snapshot,
     neighborhood_match,
     price_proximity,
     recompute_all_recommendations,
     restaurant_similarity,
+    score_all_recommendations,
     score_recommendations,
+    split_user_ids,
 )
 from app.worker.recommendations import process_job_in_session
 
@@ -96,7 +100,7 @@ async def test_all_factors_and_reviewed_restaurants_are_excluded(client, db_sess
     await _review(client, similar["id"], candidate["id"], 5)
 
     scored = await score_recommendations(db_session, target["id"])
-    assert [item.restaurant.id for item in scored] == [candidate["id"]]
+    assert [item.restaurant_id for item in scored] == [candidate["id"]]
     assert scored[0].factors == {
         "cuisine": 1.0,
         "similar_users": 1.0,
@@ -118,13 +122,34 @@ async def test_cold_start_is_deterministic_and_popularity_led(client, db_session
 
     first = await score_recommendations(db_session, cold["id"])
     second = await score_recommendations(db_session, cold["id"])
-    assert [item.restaurant.id for item in first] == [popular["id"], sparse["id"]]
+    assert [item.restaurant_id for item in first] == [popular["id"], sparse["id"]]
     assert [item.total_score for item in first] == [item.total_score for item in second]
     for item in first:
         assert all(
             item.factors[key] == NEUTRAL
             for key in ("cuisine", "similar_users", "history", "location", "price")
         )
+
+
+async def test_parallel_and_sequential_scoring_are_identical(client, db_session):
+    users = [await _user(client, f"parallel_{index}") for index in range(3)]
+    restaurants = [
+        await _restaurant(client, f"Parallel {index}", "regional", 2)
+        for index in range(4)
+    ]
+    for index, user in enumerate(users):
+        await _review(client, user["id"], restaurants[index]["id"], index + 3)
+
+    snapshot = await load_recommendation_snapshot(db_session)
+    sequential = await score_all_recommendations(snapshot, process_count=1)
+    parallel = await score_all_recommendations(snapshot, process_count=2)
+    assert parallel == sequential
+    assert split_user_ids((1, 2), 4) == [(1,), (2,)]
+
+
+def test_process_count_must_be_positive():
+    with pytest.raises(ValueError):
+        split_user_ids((1,), 0)
 
 
 async def test_review_creates_outbox_event_in_same_commit(client, db_session):

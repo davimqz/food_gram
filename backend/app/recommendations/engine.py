@@ -1,6 +1,9 @@
+import asyncio
 from collections import defaultdict
+from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from multiprocessing import get_context
 from statistics import fmean
 
 from sqlalchemy import delete, select
@@ -22,8 +25,31 @@ BAYESIAN_MINIMUM_VOTES = 5
 
 
 @dataclass(frozen=True)
+class UserSnapshot:
+    id: int
+    home_neighborhood: str | None
+
+
+@dataclass(frozen=True)
+class RestaurantSnapshot:
+    id: int
+    cuisine: str
+    price_range: int
+    neighborhood: str | None
+    rating_avg: float
+    rating_count: int
+
+
+@dataclass(frozen=True)
+class RecommendationSnapshot:
+    users: tuple[UserSnapshot, ...]
+    restaurants: tuple[RestaurantSnapshot, ...]
+    reviews: tuple[tuple[int, int, int], ...]
+
+
+@dataclass(frozen=True)
 class ScoredRecommendation:
-    restaurant: Restaurant
+    restaurant_id: int
     total_score: float
     factors: dict[str, float]
     contributions: dict[str, float]
@@ -44,7 +70,10 @@ def neighborhood_match(left: str | None, right: str | None) -> float:
     return 1.0 if left.casefold() == right.casefold() else 0.0
 
 
-def restaurant_similarity(candidate: Restaurant, visited: Restaurant) -> float:
+def restaurant_similarity(
+    candidate: Restaurant | RestaurantSnapshot,
+    visited: Restaurant | RestaurantSnapshot,
+) -> float:
     cuisine = 1.0 if candidate.cuisine.casefold() == visited.cuisine.casefold() else 0.0
     return (
         0.60 * cuisine
@@ -70,24 +99,15 @@ def _explanation(contributions: dict[str, float]) -> str:
     return "Destaques: " + " e ".join(labels[key] for key in strongest) + "."
 
 
-async def score_recommendations(
-    session: AsyncSession, user_id: int, limit: int = 20
+def score_recommendations_from_snapshot(
+    snapshot: RecommendationSnapshot, user_id: int, limit: int = 20
 ) -> list[ScoredRecommendation]:
-    user = await session.get(User, user_id)
+    user = next((item for item in snapshot.users if item.id == user_id), None)
     if user is None:
         return []
 
-    restaurants = list(
-        (await session.execute(select(Restaurant).order_by(Restaurant.id))).scalars()
-    )
-    review_rows = (
-        await session.execute(
-            select(Review.user_id, Review.restaurant_id, Review.rating).order_by(
-                Review.id
-            )
-        )
-    ).all()
-
+    restaurants = snapshot.restaurants
+    review_rows = snapshot.reviews
     grouped: dict[tuple[int, int], list[int]] = defaultdict(list)
     for review_user_id, restaurant_id, raw_rating in review_rows:
         grouped[(review_user_id, restaurant_id)].append(raw_rating)
@@ -150,7 +170,6 @@ async def score_recommendations(
         cuisine_factor = (
             normalize_rating(fmean(cuisine_values)) if cuisine_values else NEUTRAL
         )
-
         similar_ratings = [
             (weight, ratings[candidate.id])
             for other_user_id, weight in similar_weights.items()
@@ -185,7 +204,7 @@ async def score_recommendations(
         )
         votes = candidate.rating_count
         bayesian_rating = (
-            votes / (votes + BAYESIAN_MINIMUM_VOTES) * float(candidate.rating_avg)
+            votes / (votes + BAYESIAN_MINIMUM_VOTES) * candidate.rating_avg
             + BAYESIAN_MINIMUM_VOTES / (votes + BAYESIAN_MINIMUM_VOTES) * global_mean
         )
         popularity_factor = normalize_rating(bayesian_rating)
@@ -205,7 +224,7 @@ async def score_recommendations(
         total_score = round(sum(contributions.values()), 6)
         scored.append(
             ScoredRecommendation(
-                restaurant=candidate,
+                restaurant_id=candidate.id,
                 total_score=total_score,
                 factors=factors,
                 contributions=contributions,
@@ -213,41 +232,174 @@ async def score_recommendations(
             )
         )
 
-    return sorted(scored, key=lambda item: (-item.total_score, item.restaurant.id))[
+    return sorted(scored, key=lambda item: (-item.total_score, item.restaurant_id))[
         :limit
     ]
 
 
-async def recompute_all_recommendations(session: AsyncSession, limit: int = 20) -> int:
-    user_ids = list(
-        (await session.execute(select(User.id).order_by(User.id))).scalars().all()
-    )
-    generated_at = datetime.now(UTC)
-    stored = 0
-    for user_id in user_ids:
-        recommendations = await score_recommendations(session, user_id, limit=limit)
-        await session.execute(
-            delete(Recommendation).where(Recommendation.user_id == user_id)
-        )
-        await session.execute(
-            insert(RecommendationRun)
-            .values(user_id=user_id, generated_at=generated_at)
-            .on_conflict_do_update(
-                index_elements=[RecommendationRun.user_id],
-                set_={"generated_at": generated_at},
+async def load_recommendation_snapshot(
+    session: AsyncSession,
+) -> RecommendationSnapshot:
+    users = tuple(
+        UserSnapshot(id=user_id, home_neighborhood=home_neighborhood)
+        for user_id, home_neighborhood in (
+            await session.execute(
+                select(User.id, User.home_neighborhood).order_by(User.id)
             )
+        ).all()
+    )
+    restaurants = tuple(
+        RestaurantSnapshot(
+            id=restaurant_id,
+            cuisine=cuisine,
+            price_range=price_range,
+            neighborhood=neighborhood,
+            rating_avg=float(rating_avg),
+            rating_count=rating_count,
         )
-        for item in recommendations:
-            session.add(
-                Recommendation(
-                    user_id=user_id,
-                    restaurant_id=item.restaurant.id,
-                    total_score=item.total_score,
-                    factors=item.factors,
-                    contributions=item.contributions,
-                    explanation=item.explanation,
-                    generated_at=generated_at,
+        for (
+            restaurant_id,
+            cuisine,
+            price_range,
+            neighborhood,
+            rating_avg,
+            rating_count,
+        ) in (
+            await session.execute(
+                select(
+                    Restaurant.id,
+                    Restaurant.cuisine,
+                    Restaurant.price_range,
+                    Restaurant.neighborhood,
+                    Restaurant.rating_avg,
+                    Restaurant.rating_count,
+                ).order_by(Restaurant.id)
+            )
+        ).all()
+    )
+    reviews = tuple(
+        (user_id, restaurant_id, rating)
+        for user_id, restaurant_id, rating in (
+            await session.execute(
+                select(Review.user_id, Review.restaurant_id, Review.rating).order_by(
+                    Review.id
                 )
             )
-            stored += 1
-    return stored
+        ).all()
+    )
+    return RecommendationSnapshot(users=users, restaurants=restaurants, reviews=reviews)
+
+
+async def score_recommendations(
+    session: AsyncSession, user_id: int, limit: int = 20
+) -> list[ScoredRecommendation]:
+    return score_recommendations_from_snapshot(
+        await load_recommendation_snapshot(session), user_id, limit
+    )
+
+
+def split_user_ids(
+    user_ids: tuple[int, ...], process_count: int
+) -> list[tuple[int, ...]]:
+    if process_count < 1:
+        raise ValueError("process_count must be at least 1")
+    workers = min(process_count, len(user_ids))
+    if workers == 0:
+        return []
+    return [user_ids[index::workers] for index in range(workers)]
+
+
+def score_recommendation_chunk(
+    snapshot: RecommendationSnapshot, user_ids: tuple[int, ...], limit: int
+) -> dict[int, list[ScoredRecommendation]]:
+    return {
+        user_id: score_recommendations_from_snapshot(snapshot, user_id, limit)
+        for user_id in user_ids
+    }
+
+
+async def score_all_recommendations(
+    snapshot: RecommendationSnapshot,
+    *,
+    limit: int = 20,
+    process_count: int = 1,
+    executor: Executor | None = None,
+) -> dict[int, list[ScoredRecommendation]]:
+    user_ids = tuple(user.id for user in snapshot.users)
+    chunks = split_user_ids(user_ids, process_count)
+    if not chunks:
+        return {}
+    if len(chunks) == 1:
+        return score_recommendation_chunk(snapshot, chunks[0], limit)
+
+    owned_executor = executor is None
+    pool = executor or ProcessPoolExecutor(
+        max_workers=len(chunks), mp_context=get_context("spawn")
+    )
+    try:
+        loop = asyncio.get_running_loop()
+        partial_results = await asyncio.gather(
+            *(
+                loop.run_in_executor(
+                    pool, score_recommendation_chunk, snapshot, chunk, limit
+                )
+                for chunk in chunks
+            )
+        )
+    finally:
+        if owned_executor:
+            pool.shutdown(wait=True, cancel_futures=True)
+
+    return {
+        user_id: items
+        for result in partial_results
+        for user_id, items in result.items()
+    }
+
+
+async def recompute_all_recommendations(
+    session: AsyncSession,
+    limit: int = 20,
+    *,
+    process_count: int = 1,
+    executor: Executor | None = None,
+) -> int:
+    snapshot = await load_recommendation_snapshot(session)
+    scored_by_user = await score_all_recommendations(
+        snapshot,
+        limit=limit,
+        process_count=process_count,
+        executor=executor,
+    )
+    user_ids = tuple(user.id for user in snapshot.users)
+    generated_at = datetime.now(UTC)
+    if user_ids:
+        await session.execute(
+            delete(Recommendation).where(Recommendation.user_id.in_(user_ids))
+        )
+        run_insert = insert(RecommendationRun).values(
+            [{"user_id": user_id, "generated_at": generated_at} for user_id in user_ids]
+        )
+        await session.execute(
+            run_insert.on_conflict_do_update(
+                index_elements=[RecommendationRun.user_id],
+                set_={"generated_at": run_insert.excluded.generated_at},
+            )
+        )
+
+    values = [
+        {
+            "user_id": user_id,
+            "restaurant_id": item.restaurant_id,
+            "total_score": item.total_score,
+            "factors": item.factors,
+            "contributions": item.contributions,
+            "explanation": item.explanation,
+            "generated_at": generated_at,
+        }
+        for user_id in user_ids
+        for item in scored_by_user[user_id]
+    ]
+    if values:
+        await session.execute(insert(Recommendation), values)
+    return len(values)
