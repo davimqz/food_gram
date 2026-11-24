@@ -1,3 +1,6 @@
+from typing import Literal
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,8 +17,14 @@ class Settings(BaseSettings):
     recommendation_stream: str = "foodgram:recommendations"
     recommendation_dead_letter_stream: str = "foodgram:recommendations:dead"
     recommendation_consumer_group: str = "recommendation-workers"
-    recommendation_worker_concurrency: int = 4
-    recommendation_max_retries: int = 5
+    recommendation_broker: Literal["redis", "rabbitmq"] = "redis"
+    rabbitmq_url: str = "amqp://foodgram:foodgram@localhost:5672/"
+    recommendation_queue: str = "foodgram.recommendations"
+    recommendation_dead_letter_queue: str = "foodgram.recommendations.dead"
+    recommendation_publish_timeout: float = Field(default=10.0, gt=0)
+    recommendation_reconnect_delay: float = Field(default=2.0, gt=0)
+    recommendation_worker_concurrency: int = Field(default=4, ge=1)
+    recommendation_max_retries: int = Field(default=5, ge=1)
     unsafe_demo_expected_users: int = 0
 
     @property

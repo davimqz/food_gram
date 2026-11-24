@@ -6,3 +6,5 @@ alembic
 pydantic[email]
 pydantic-settings
 redis[hiredis]>=5.2,<7
+
+aio-pika>=9.5,<10

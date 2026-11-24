@@ -89,8 +89,8 @@ async def score_recommendations(
     ).all()
 
     grouped: dict[tuple[int, int], list[int]] = defaultdict(list)
-    for review_user_id, restaurant_id, rating in review_rows:
-        grouped[(review_user_id, restaurant_id)].append(rating)
+    for review_user_id, restaurant_id, raw_rating in review_rows:
+        grouped[(review_user_id, restaurant_id)].append(raw_rating)
     averages = _means(grouped)
     user_ratings = {
         restaurant_id: rating

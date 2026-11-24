@@ -15,8 +15,8 @@ bootstrap-backend:
 	backend/.venv/bin/pip install -r backend/requirements-dev.txt
 
 lint-backend:
-	$(RUFF) check backend/app backend/unsafe_demo backend/tests loadtest
-	$(RUFF) format --check backend/app backend/unsafe_demo backend/tests loadtest
+	$(RUFF) check backend/app backend/unsafe_demo backend/tests backend/unit_tests backend/integration_tests loadtest
+	$(RUFF) format --check backend/app backend/unsafe_demo backend/tests backend/unit_tests backend/integration_tests loadtest
 
 typecheck-backend:
 	cd backend && ../$(MYPY) app unsafe_demo

@@ -1,5 +1,73 @@
 # Arquitetura
 
+## Entrega 2 — serviços separados e RabbitMQ
+
+Implementação das primeiras etapas da Entrega 2. O Compose principal usa RabbitMQ;
+a referência Redis da Entrega 1 permanece em `infra/docker-compose.legacy.yml`.
+Não há alteração nos contratos HTTP, nas tabelas ou nos pesos da recomendação.
+
+```mermaid
+flowchart LR
+    Browser[Navegador] --> Frontend[Next.js / Server Actions]
+    Frontend -->|REST JSON| API[FastAPI]
+    API -->|transação: review + outbox| DB[(PostgreSQL)]
+    DB -->|eventos pendentes / SKIP LOCKED| Publisher[Publicador da outbox]
+    Publisher -->|mensagem persistente / publisher confirm| Broker[(RabbitMQ / fila durável)]
+    Broker -->|manual ACK| W1[Consumidor 1]
+    Broker -->|manual ACK| W2[Consumidor 2]
+    W1 -->|ranking + processed_jobs / commit| DB
+    W2 -->|ranking + processed_jobs / commit| DB
+    W1 -->|retry confirmado ou DLQ| Broker
+    W2 -->|retry confirmado ou DLQ| Broker
+    Migration[Alembic / execução única] --> DB
+```
+
+### Responsabilidades e cinco fluxos
+
+| Fluxo | Caminho e responsabilidade |
+|---|---|
+| Cadastro e identificação | Next.js → FastAPI → usuários no PostgreSQL. Identidade de demonstração, sem autenticação real. |
+| Restaurantes | Next.js → FastAPI → PostgreSQL; leitura e CRUD mantém o contrato existente. |
+| Reviews e diário | API grava review, agregado e outbox na mesma transação; diário lê PostgreSQL. |
+| Follow, like e feed | API mantém constraints e incrementos atômicos; feed é consulta SQL síncrona. |
+| Recomendações | Publicador lê outbox; RabbitMQ distribui eventos; consumidores persistem ranking; API lê a visão derivada. |
+
+- **Interface/API:** separação entre apresentação e regras transacionais; a interface
+  acessa o backend pela rede interna do Compose.
+- **Banco:** fonte de verdade única, com volume persistente. Não criar bancos por serviço
+  nesta etapa evita transações distribuídas desnecessárias.
+- **Publicador:** processo independente; indisponibilidade do broker não impede a API
+  de gravar reviews. Não há publicação AMQP dentro da requisição HTTP.
+- **Broker:** armazenamento e distribuição de mensagens; confirmação de publicação,
+  filas duráveis e volume persistente substituem o Redis no caminho principal.
+- **Dois consumidores:** processos independentes compartilham uma fila, com um job em
+  voo por processo. Uma mensagem não é transmitida para os dois ao mesmo tempo.
+- **Migrações:** serviço `migrate` termina com sucesso antes de API, publicador e workers.
+  O comando inicial não depende de Python instalado no host.
+
+### Consistência, duplicação e limites
+
+Review, contador e outbox possuem atomicidade no PostgreSQL. Publicar e marcar a outbox
+não formam uma transação distribuída: a confirmação vem antes do commit, portanto uma
+queda nessa janela pode duplicar mensagens. `processed_jobs.job_id` usa a identidade
+estável `review.created:<event_id>` e é gravado na mesma transação do ranking. O ACK vem
+somente depois desse commit. A garantia é entrega **ao menos uma vez**, com efeitos
+idempotentes, e não execução exatamente uma vez.
+
+Cada evento recalcula o estado atual. O advisory lock global existente foi preservado
+para impedir substituições simultâneas de rankings. Isso conserva a proteção atual, mas
+ainda serializa o cálculo: dois consumidores não comprovam o paralelismo de CPU da
+Etapa 5. O ranking é uma visão de consistência eventual; esta etapa não acrescenta
+versionamento nem snapshots globais novos.
+
+O Compose continua em um único host e o RabbitMQ tem um único nó. Há persistência e
+reconexão, mas não há alta disponibilidade do broker ou do banco. Benchmark, speedup e
+demonstração de queda ao vivo continuam pendentes no roadmap. Veja
+[execution.md](execution.md) para validação e migração da instalação Redis.
+
+## Referência histórica — Entrega 1
+
+
 ## Visão geral (Entrega 1 — single-node)
 
 ```text
@@ -35,7 +103,7 @@
                            └──► PostgreSQL
 ```
 
-Tudo isso roda em uma máquina só via Docker Compose (`infra/docker-compose.yml`) — não há
+Tudo isso roda em uma máquina só via Docker Compose legado (`infra/docker-compose.legacy.yml`) — não há
 nenhuma distribuição real ainda. É intencional: a Entrega 1 é sobre provar que a
 arquitetura e a concorrência local funcionam antes de espalhar isso em mais de um nó.
 

@@ -71,14 +71,18 @@ consistência explícita e recuperação de falhas. A meta é demonstrar os 8 cr
 rubrica no nível **Exceeding (32/32)**, com testes e resultados reproduzíveis. Não criar
 microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
 
-- [ ] **Etapa 1 — Revisão dos fluxos e arquitetura distribuída**
+- [x] **Etapa 1 — Revisão dos fluxos e arquitetura distribuída**
   Mapear login/identificação, restaurantes, reviews/diário, follow/like/feed e
   recomendações. Definir quais componentes ficam separados: Next.js (interface),
   FastAPI (API e regras de negócio), Postgres (dados), RabbitMQ (mensageria),
   publicador da outbox e workers de recomendação. Atualizar `docs/architecture.md`
   com todos os serviços, conexões, fluxo de eventos e justificativa de cada separação.
+  Documentado também em `docs/communication.md` e `docs/execution.md`.
 
 - [ ] **Etapa 2 — Infra e execução em múltiplos serviços**
+  Implementação preparada: Compose com migrações automáticas, RabbitMQ persistente,
+  publicador e dois consumidores. Conclusão depende de executar o job `distributed`
+  do CI ou a validação Docker descrita em `docs/execution.md`.
   Evoluir `infra/docker-compose.yml` e `.env.example` para executar frontend, API,
   Postgres, RabbitMQ, publicador e pelo menos dois consumidores independentes.
   Configurar rede, volumes persistentes, healthchecks, dependências e inicialização
@@ -87,6 +91,10 @@ microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
   ainda tiver uma responsabilidade clara na arquitetura final.
 
 - [ ] **Etapa 3 — Broker e entrega confiável de mensagens**
+  Implementação e testes adicionados: publicação confirmada, ACK após commit,
+  idempotência, retry, DLQ e redelivery. A validação com broker real e a demonstração
+  de backlog/retomada ainda precisam ser executadas antes de marcar esta etapa. Não
+  confundir os testes unitários locais com evidência de execução distribuída.
   Migrar os eventos de recomendação hoje enviados via Redis Stream para RabbitMQ.
   Preservar a outbox transacional da Entrega 1: gravar review + evento na mesma
   transação; publicar com confirmação do broker antes de marcar o evento como enviado.

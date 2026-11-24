@@ -1,62 +1,67 @@
 # Comunicação entre componentes
 
-## Frontend ↔ Backend: REST + JSON
+## Contratos HTTP preservados
 
-A maior parte das operações do sistema é CRUD sobre recursos (restaurante, avaliação,
-usuário, lista) — REST é o encaixe natural, sem necessidade de GraphQL ou algo mais
-elaborado nessa entrega.
+Next.js usa REST/JSON para cadastro e identificação, restaurantes, reviews/diário,
+follow/like/feed e leitura de recomendações. Mutações continuam em Server Actions;
+o navegador não recebe credenciais do banco nem do broker. O login continua sendo
+seleção de identidade, sem senha.
 
-```http
-GET  /restaurants
-GET  /restaurants/{id}
-POST /reviews
-POST /restaurants/{id}/like
-POST /follow
-GET  /users/{id}/feed
-GET  /recommendations
+## Pipeline principal — outbox PostgreSQL + RabbitMQ
+
+1. `POST /reviews` grava review, agregado do restaurante e `OutboxEvent` na mesma
+   transação. A resposta não espera RabbitMQ nem o cálculo de recomendações.
+2. `python -m app.worker.publisher` busca eventos pendentes com `FOR UPDATE SKIP LOCKED`.
+3. Publica JSON persistente em `foodgram.recommendations`, uma fila durável, usando
+   `publisher_confirms=True`, `mandatory=True` e timeout. Falha, NACK, mensagem sem
+   destino ou confirmação ausente não permitem marcar o evento como enviado.
+4. Após a confirmação do broker, o publicador grava `published_at` e faz commit.
+5. `python -m app.worker.consumer` recebe sem ACK automático, com prefetch 1.
+6. `process_job` adquire o lock transacional existente e insere o job idempotente;
+   recalcula e persiste o ranking, fazendo commit antes de retornar.
+7. O consumidor envia o ACK. Uma entrega repetida encontra o job já processado e
+   é confirmada sem repetir as alterações.
+
+### Contrato do evento v1
+
+```json
+{
+  "schema_version": "1",
+  "event_type": "review.created",
+  "event_id": "123",
+  "job_id": "review.created:123",
+  "attempt": "0"
+}
 ```
 
-## Backend ↔ Banco: SQL sobre PostgreSQL
+Todos os campos são strings, preservando a compatibilidade com o relay Redis.
+`event_id` é a chave da outbox; `job_id` deriva dessa chave e não pode mudar no retry.
+O consumidor consulta o estado atual do PostgreSQL, portanto não depende de transportar
+uma cópia dos dados pessoais ou das avaliações na mensagem. `last_error` pode ser
+acrescentado em tentativas posteriores e contém somente o nome da exceção.
 
-Escolhido por transação real, integridade referencial e constraints — necessário porque o
-sistema depende de garantias como "sem like duplicado" e relações íntegras. Reviews
-podem ser repetidas intencionalmente, pois representam visitas diferentes.
+### Retry, dead-letter e recuperação
 
-## Backend ↔ Workers: outbox PostgreSQL + Redis Stream
+Falha de processamento faz rollback no banco. O consumidor incrementa `attempt` e
+republica na fila principal; a quinta falha, por padrão, segue para a fila durável
+`foodgram.recommendations.dead`. O ACK do original só ocorre depois da confirmação da
+republicação. A DLQ é encaminhada explicitamente pela aplicação com confirmação; não
+há dependência de um dead-letter exchange com encaminhamento sem confirmação.
 
-O recálculo de recomendação não bloqueia a requisição HTTP e segue pela outbox/stream:
+Mensagens inválidas vão diretamente para a DLQ com corpo original e cabeçalho
+`last_error=invalid_event`. Se a republicação ou o ACK falharem, o processo fecha a
+conexão e reconecta; mensagens sem ACK retornam à fila. Cancelamento também não envia
+ACK. Retry de aplicação tem limite; falhas de conexão aguardam dois segundos entre
+reconexões, sem consumir esse limite nem descartar eventos da outbox.
 
-```text
-POST /reviews
-     │
-     ├─ salva review + evento na mesma transação
-     ├─ responde ao usuário
-     ▼
-Relay da outbox → Redis Stream
-     │
-     ▼
-consumer group → Recommendation Engine
-```
+As filas e mensagens persistem no volume do RabbitMQ. Isso permite reinício do broker,
+mas não protege contra exclusão do volume nem perda física do único host.
 
-Isso evita que o usuário espere o recálculo. Se o Redis estiver indisponível durante a
-publicação, o evento permanece sem `published_at` no PostgreSQL e o relay tenta novamente.
-Uma falha entre `XADD` e o commit pode publicar o mesmo job outra vez;
-`processed_jobs.job_id` torna essa entrega repetida inofensiva.
+## Compatibilidade Redis
 
-Essa garantia cobre a indisponibilidade durante a publicação. O Redis desta entrega não
-possui persistência configurada no Compose; portanto, remover ou recriar o container pode
-perder uma mensagem já publicada e ainda não processada. Essa limitação é aceita no
-protótipo single-node e deve ser tratada antes de um ambiente de produção.
-
-O feed continua montado sob demanda com uma consulta SQL única sobre as avaliações do
-próprio usuário e das pessoas seguidas. Materialização assíncrona do feed é uma evolução
-futura. Na Etapa 7, apenas recomendações usam o stream; o consumidor confirma a mensagem
-somente depois do commit, tenta até cinco vezes e então move para o stream de dead letter.
-
-## Síncrono vs. assíncrono
-
-**Síncrono** (usuário espera resposta): criar avaliação, consultar restaurante, curtir,
-seguir, salvar restaurante, criar lista.
-
-**Assíncrono nesta entrega**: recalcular e persistir recomendações depois de uma review.
-Taste Profile materializado, feed assíncrono e notificações permanecem evoluções futuras.
+O Compose legado e `python -m app.worker.recommendations` mantêm o caminho anterior.
+Os novos comandos separados também suportam `RECOMMENDATION_BROKER=redis`. Não há
+fallback automático entre brokers: ele poderia deixar eventos em duas filas diferentes.
+Para trocar uma instalação existente, drene o broker antigo antes de parar seus workers;
+veja [execution.md](execution.md). Os scripts Locust da Entrega 1 continuam inspecionando
+Redis e devem usar o Compose legado até a adaptação do benchmark da Entrega 2.
