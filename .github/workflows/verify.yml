@@ -68,6 +68,8 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: pytest -q
+      - name: Verify sequential and parallel recommendation equivalence
+        run: make benchmark-recommendations-smoke
       - name: Security checks
         run: |
           bandit -q -r backend/app backend/unsafe_demo loadtest -ll
@@ -171,7 +173,7 @@ jobs:
 
   distributed:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       POSTGRES_USER: foodgram
       POSTGRES_PASSWORD: foodgram
@@ -226,6 +228,14 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run test:e2e
+      - name: Concurrent consistency against the distributed stack
+        env:
+          POSTGRES_DB: foodgram
+        run: make consistency-smoke
+      - name: Real worker kill and automatic recovery
+        run: make fault-tolerance-smoke
+      - name: Distributed benchmark collection smoke
+        run: make benchmark-distributed-smoke
       - name: Capture services and broker state
         if: always()
         run: |

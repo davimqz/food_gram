@@ -2,9 +2,9 @@
 
 ## Entrega 2 — serviços separados e RabbitMQ
 
-Implementação das primeiras etapas da Entrega 2. O Compose principal usa RabbitMQ;
-a referência Redis da Entrega 1 permanece em `infra/docker-compose.legacy.yml`.
-Não há alteração nos contratos HTTP, nas tabelas ou nos pesos da recomendação.
+O Compose principal usa RabbitMQ; a referência Redis da Entrega 1 permanece em
+`infra/docker-compose.legacy.yml`. Os contratos HTTP e pesos da recomendação foram
+preservados. O schema acrescenta a soma exata das avaliações.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,10 @@ flowchart LR
     Publisher -->|mensagem persistente / publisher confirm| Broker[(RabbitMQ / fila durável)]
     Broker -->|manual ACK| W1[Consumidor 1]
     Broker -->|manual ACK| W2[Consumidor 2]
+    W1 -->|snapshot por blocos| P1[Pool de processos CPU]
+    W2 -->|snapshot por blocos| P2[Pool de processos CPU]
+    P1 -->|scores| W1
+    P2 -->|scores| W2
     W1 -->|ranking + processed_jobs / commit| DB
     W2 -->|ranking + processed_jobs / commit| DB
     W1 -->|retry confirmado ou DLQ| Broker
@@ -41,7 +45,9 @@ flowchart LR
 - **Broker:** armazenamento e distribuição de mensagens; confirmação de publicação,
   filas duráveis e volume persistente substituem o Redis no caminho principal.
 - **Dois consumidores:** processos independentes compartilham uma fila, com um job em
-  voo por processo. Uma mensagem não é transmitida para os dois ao mesmo tempo.
+  voo por processo. Uma mensagem não é transmitida para os dois ao mesmo tempo. Dentro
+  de cada job, um pool persistente divide o score de usuários entre processos de CPU;
+  banco, lock e persistência ficam no consumidor pai.
 - **Migrações:** serviço `migrate` termina com sucesso antes de API, publicador e workers.
   O comando inicial não depende de Python instalado no host.
 
@@ -54,16 +60,21 @@ estável `review.created:<event_id>` e é gravado na mesma transação do rankin
 somente depois desse commit. A garantia é entrega **ao menos uma vez**, com efeitos
 idempotentes, e não execução exatamente uma vez.
 
-Cada evento recalcula o estado atual. O advisory lock global existente foi preservado
-para impedir substituições simultâneas de rankings. Isso conserva a proteção atual, mas
-ainda serializa o cálculo: dois consumidores não comprovam o paralelismo de CPU da
-Etapa 5. O ranking é uma visão de consistência eventual; esta etapa não acrescenta
-versionamento nem snapshots globais novos.
+Cada evento recalcula o estado confirmado atual. O advisory lock global impede
+substituições simultâneas de rankings, enquanto o cálculo puro ocorre em paralelo dentro
+do job. Um evento atrasado não traz um snapshot antigo e, portanto, não consegue
+restaurar ranking obsoleto. O ranking continua sendo uma visão de consistência eventual.
+
+Reviews, likes, follows e outbox têm consistência forte no PostgreSQL. A média deriva
+de `rating_sum / rating_count`, ambos atualizados atomicamente, para não acumular
+arredondamento. Ver [consistency.md](consistency.md) e
+[parallelism.md](parallelism.md).
 
 O Compose continua em um único host e o RabbitMQ tem um único nó. Há persistência e
-reconexão, mas não há alta disponibilidade do broker ou do banco. Benchmark, speedup e
-demonstração de queda ao vivo continuam pendentes no roadmap. Veja
-[execution.md](execution.md) para validação e migração da instalação Redis.
+reconexão, mas não há alta disponibilidade do broker ou do banco. A queda real de um
+consumidor e o benchmark completo estão registrados em
+[fault-tolerance.md](fault-tolerance.md) e [benchmark.md](benchmark.md). Veja
+[execution.md](execution.md) para reprodução e migração da instalação Redis.
 
 ## Referência histórica — Entrega 1
 

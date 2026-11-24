@@ -4,10 +4,10 @@
 
 O Compose principal separa publicador e consumidores e usa RabbitMQ com filas,
 mensagens e volume persistentes. Os riscos de perda e crescimento de dados do Redis
-abaixo se referem ao Compose legado. A execução do novo Compose ainda depende do CI
-ou de uma máquina com Docker. O lock global continua serializando o recálculo de
-recomendações; um único host, banco e broker continuam sendo pontos de falha.
-Os testes e números históricos abaixo não comprovam a nova arquitetura.
+abaixo se referem ao Compose legado. O lock global serializa a substituição do ranking,
+embora o score use processos paralelos. Um único host, banco e broker continuam sendo
+pontos de falha. As evidências estão em `parallelism.md`, `consistency.md`,
+`fault-tolerance.md` e `benchmark.md`.
 
 ## Referência histórica — Entrega 1
 
@@ -30,12 +30,12 @@ afirmação de que o sistema esteja falhando hoje.
 
 ### R2 — Arquitetura single-node
 
-- **Evidência:** PostgreSQL, Redis, API, frontend e worker rodam em um único Compose
+- **Evidência:** PostgreSQL, RabbitMQ, API, frontend, publicador e workers rodam em um único Compose
   (`docs/architecture.md`, `infra/docker-compose.yml`).
 - **Impacto:** falha da máquina interrompe todo o serviço; não há failover distribuído.
-- **Mitigação atual:** escopo limitado e critérios de carga declarados como locais.
+- **Mitigação atual:** processos separados e recuperação AMQP; o host continua único.
 - **Próximo passo:** definir deployment multi-instância, HA, backups e testes de recuperação.
-- **Status:** aceito para a Entrega 1.
+- **Status:** aberto para produção; aceito no escopo acadêmico da Entrega 2.
 
 ### R3 — Recomputação global pode virar gargalo
 
@@ -44,19 +44,21 @@ afirmação de que o sistema esteja falhando hoje.
   (`backend/app/worker/recommendations.py`).
 - **Impacto:** custo cresce com usuários, restaurantes e avaliações; reviews podem acumular atraso.
 - **Mitigação atual:** worker separado, concorrência limitada, outbox e dead-letter.
-- **Próximo passo:** medir lag, fazer recomputação incremental ou por usuário e adicionar
-  índices/projeções.
+  O cálculo isolado ganhou até 3,375x; o benchmark sistêmico mostrou que 1×1 teve o
+  melhor throughput HTTP da carga de 50 usuários e quantificou backlog/latência.
+- **Próximo passo:** substituir recomputação global por incremental/por usuário e
+  reduzir a seção crítica antes de adicionar mais consumidores.
 - **Status:** aceito para o MVP; monitorar antes de escalar.
 
 ## Riscos médios
 
 ### R4 — Carga local não representa capacidade de produção
 
-- **Evidência:** os testes de 10/50/100 usuários usam Docker Compose local e um único nó
-  (`docs/concurrency.md`, `ai-log/09-carga-fechamento.md`).
+- **Evidência:** os testes de 10/50/100 usuários e as 40 rodadas distribuídas usam
+  Docker Compose local e um único nó (`docs/concurrency.md`, `docs/benchmark.md`).
 - **Impacto:** latências e throughput não garantem comportamento em rede, réplicas ou dados reais.
-- **Mitigação atual:** resultados rotulados como locais e invariantes verificados diretamente
-  em PostgreSQL e Redis.
+- **Mitigação atual:** resultados rotulados como locais; ambiente e versões registrados;
+  invariantes verificadas diretamente em PostgreSQL e RabbitMQ.
 - **Próximo passo:** repetir em ambiente representativo, com limites de CPU, memória, rede e dados.
 - **Status:** aberto, não bloqueante para a Entrega 1.
 

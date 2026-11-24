@@ -4,10 +4,11 @@ Rede social acadêmica de restaurantes com avaliações, diário, follow/likes, 
 recomendações personalizadas explicáveis. A identidade de demonstração não autentica
 usuários e deve permanecer restrita ao ambiente local.
 
-A Entrega 1 está documentada como concluída. A implementação inicial da Entrega 2 separa
-publicador e dois consumidores e utiliza RabbitMQ persistente. A execução distribuída
-completa deve ser validada pelo job `distributed` do CI ou numa máquina com Docker;
-paralelismo de CPU, benchmarks e demonstração de falha ao vivo continuam pendentes.
+A Entrega 1 está concluída. Na Entrega 2, frontend, API, publicador e dois consumidores
+usam RabbitMQ persistente; o score do Recommendation Engine é paralelizado por processos
+e os modelos de consistência forte/eventual têm demonstrações reproduzíveis. As etapas
+1–8 estão concluídas, incluindo `SIGKILL` real com redelivery/idempotência e benchmark
+distribuído de 40 rodadas. Relatórios finais e ensaio continuam no roadmap.
 
 ## Rodar com Docker
 
@@ -26,7 +27,11 @@ Não é necessário instalar Python ou Node no host para executar esse Compose.
 - `docs/architecture.md`: serviços, diagrama, fluxos, consistência e decisões.
 - `docs/communication.md`: contrato de eventos, confirmação, ACK, retry e DLQ.
 - `docs/execution.md`: testes, execução, migração de instalação Redis e limitações.
-- `docs/concurrency.md`: garantias e medições históricas da Entrega 1.
+- `docs/concurrency.md`: garantias e medições históricas de concorrência.
+- `docs/parallelism.md`: implementação, benchmark de CPU, speedup e perfil.
+- `docs/consistency.md`: modelo, conflitos e demonstração distribuída.
+- `docs/fault-tolerance.md`: kill real, redelivery, idempotência e recuperação.
+- `docs/benchmark.md`: metodologia, 40 rodadas, tabelas, gráficos e gargalos.
 - `docs/risks.md`: riscos técnicos e limites atuais.
 - `loadtest/README.md`: carga e demonstração de concorrência da Entrega 1 com Redis.
 - `ai-log/`: prompts, decisões propostas, alterações e validação observada.

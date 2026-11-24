@@ -56,6 +56,8 @@ python -m app.worker.consumer
 ```
 
 Os processos selecionam o broker por `RECOMMENDATION_BROKER` (`redis` por padrão no
-host, `rabbitmq` no Compose principal). O comando combinado Redis anterior permanece
-compatível. `python -m pytest -q unit_tests` não exige serviços externos; a suíte
-`tests` exige PostgreSQL e `integration_tests` requer opt-in `TEST_RABBITMQ=1`.
+host, `rabbitmq` no Compose principal). `RECOMMENDATION_PROCESS_COUNT` define o
+número de processos de CPU por consumidor; 1 usa o caminho sequencial e o Compose usa 2.
+O comando combinado Redis anterior permanece compatível.
+`python -m pytest -q unit_tests` não exige serviços externos; a suíte `tests` exige
+PostgreSQL e `integration_tests` requer opt-in `TEST_RABBITMQ=1`.

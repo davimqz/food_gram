@@ -63,5 +63,6 @@ O Compose legado e `python -m app.worker.recommendations` mantêm o caminho ante
 Os novos comandos separados também suportam `RECOMMENDATION_BROKER=redis`. Não há
 fallback automático entre brokers: ele poderia deixar eventos em duas filas diferentes.
 Para trocar uma instalação existente, drene o broker antigo antes de parar seus workers;
-veja [execution.md](execution.md). Os scripts Locust da Entrega 1 continuam inspecionando
-Redis e devem usar o Compose legado até a adaptação do benchmark da Entrega 2.
+veja [execution.md](execution.md). Os scripts históricos da Entrega 1 continuam
+inspecionando Redis e usam o Compose legado; o benchmark da Entrega 2 usa RabbitMQ,
+banco isolado e validação própria, documentados em [benchmark.md](benchmark.md).

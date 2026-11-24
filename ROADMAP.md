@@ -71,6 +71,13 @@ consistência explícita e recuperação de falhas. A meta é demonstrar os 8 cr
 rubrica no nível **Exceeding (32/32)**, com testes e resultados reproduzíveis. Não criar
 microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
 
+**Estado verificado em 23/11/2026:** etapas 1–6 concluídas; a próxima etapa é a 7.
+As etapas 8–10 permanecem pendentes, embora a Etapa 5 já forneça parte da base do benchmark final.
+A validação-base das etapas 1–4 foi feita no commit `b1a3255`, pelo workflow
+[Verify #45183336735](https://github.com/davimqz/food_gram/actions/runs/45183336735):
+os jobs `backend`, `frontend`, `e2e` e `distributed` passaram, incluindo o Compose real,
+RabbitMQ, dois consumidores, integração com broker e Playwright contra os containers.
+
 - [x] **Etapa 1 — Revisão dos fluxos e arquitetura distribuída**
   Mapear login/identificação, restaurantes, reviews/diário, follow/like/feed e
   recomendações. Definir quais componentes ficam separados: Next.js (interface),
@@ -79,10 +86,11 @@ microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
   com todos os serviços, conexões, fluxo de eventos e justificativa de cada separação.
   Documentado também em `docs/communication.md` e `docs/execution.md`.
 
-- [ ] **Etapa 2 — Infra e execução em múltiplos serviços**
-  Implementação preparada: Compose com migrações automáticas, RabbitMQ persistente,
-  publicador e dois consumidores. Conclusão depende de executar o job `distributed`
-  do CI ou a validação Docker descrita em `docs/execution.md`.
+- [x] **Etapa 2 — Infra e execução em múltiplos serviços**
+  O Compose com migrações automáticas, RabbitMQ persistente, publicador e dois
+  consumidores foi construído e iniciado pelo job `distributed`. Healthchecks,
+  comunicação entre containers, dois consumidores conectados e os 5 fluxos do MVP
+  foram validados no CI.
   Evoluir `infra/docker-compose.yml` e `.env.example` para executar frontend, API,
   Postgres, RabbitMQ, publicador e pelo menos dois consumidores independentes.
   Configurar rede, volumes persistentes, healthchecks, dependências e inicialização
@@ -90,11 +98,11 @@ microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
   containers e os 5 fluxos do MVP, não apenas o diagrama. Redis fica somente se
   ainda tiver uma responsabilidade clara na arquitetura final.
 
-- [ ] **Etapa 3 — Broker e entrega confiável de mensagens**
-  Implementação e testes adicionados: publicação confirmada, ACK após commit,
-  idempotência, retry, DLQ e redelivery. A validação com broker real e a demonstração
-  de backlog/retomada ainda precisam ser executadas antes de marcar esta etapa. Não
-  confundir os testes unitários locais com evidência de execução distribuída.
+- [x] **Etapa 3 — Broker e entrega confiável de mensagens**
+  Publicação confirmada, ACK após commit, idempotência, retry, DLQ e redelivery foram
+  validados no job `distributed` contra RabbitMQ e PostgreSQL reais. Os testes de
+  integração comprovaram backlog sem consumidor, retomada após reconexão, redelivery
+  sem ACK, duplicata sem efeito repetido, rollback da outbox e limite de retry com DLQ.
   Migrar os eventos de recomendação hoje enviados via Redis Stream para RabbitMQ.
   Preservar a outbox transacional da Entrega 1: gravar review + evento na mesma
   transação; publicar com confirmação do broker antes de marcar o evento como enviado.
@@ -103,48 +111,53 @@ microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
   Demonstrar fila acumulando mensagens com consumidor lento ou desligado e retomada
   sem perda nem duplicação de efeitos após reinicialização.
 
-- [ ] **Etapa 4 — Fluxos ponta a ponta com consumidores distribuídos**
+- [x] **Etapa 4 — Fluxos ponta a ponta com consumidores distribuídos**
+  O Playwright executado pelo job `distributed` validou os 5 fluxos contra os containers
+  construídos e aguardou a atualização assíncrona das recomendações via RabbitMQ antes
+  de conferir o ranking persistido.
   Integrar as rotas existentes ao novo pipeline: `POST /reviews` confirma a gravação,
   a outbox publica o evento, um worker recalcula o ranking e `GET /recommendations`
   lê o resultado persistido. Manter funcionando cadastro/identificação, restaurantes,
   avaliações/diário, follow/like/feed e recomendações. Atualizar o teste Playwright
   fim a fim para cobrir o caminho completo e a atualização assíncrona do ranking.
 
-- [ ] **Etapa 5 — Paralelismo real no Recommendation Engine**
-  Escolher um lote suficientemente pesado de cálculo de scores da recomendação.
-  Comparar a implementação sequencial com paralelização por processos (adequada a
-  trabalho de CPU em Python), usando a mesma entrada e verificando resultados iguais.
-  Medir tempos com 1, 2, 4 e mais workers/processos conforme os recursos disponíveis;
-  calcular `speedup = T_sequencial / T_paralelo`. Explicar o ganho e seu limite
-  (overhead, divisão de trabalho, CPU ou acesso ao banco). Não contar apenas vários
-  consumidores da fila como prova de paralelismo computacional.
+- [x] **Etapa 5 — Paralelismo real no Recommendation Engine**
+  O cálculo puro recebe um snapshot imutável e divide usuários entre processos de CPU;
+  banco, advisory lock e persistência continuam no processo pai. O worker mantém um
+  `ProcessPoolExecutor` reutilizável, configurável por
+  `RECOMMENDATION_PROCESS_COUNT` (padrão 2). A versão sequencial e todas as versões
+  paralelas produziram o mesmo digest. No lote de 240 usuários, 600 restaurantes e
+  40 avaliações por usuário, a mediana caiu de 9,515 s para 2,819 s no melhor caso
+  (3,375x). O ganho estabilizou após 8–12 processos. Ver `docs/parallelism.md`.
 
-- [ ] **Etapa 6 — Consistência e conflitos simultâneos**
-  Adotar consistência forte para os dados principais no Postgres (reviews, likes,
-  follows e outbox), por meio de transações, constraints e updates atômicos.
-  Recomendações são uma visão derivada com consistência eventual; impedir que eventos
-  atrasados sobrescrevam rankings mais novos (por versão ou recálculo do estado atual).
-  Testar reviews e likes simultâneos, incluindo operações repetidas, e comprovar
-  contadores, médias, unicidade e ranking final corretos entre os serviços.
+- [x] **Etapa 6 — Consistência e conflitos simultâneos**
+  PostgreSQL mantém consistência forte dos dados principais com transações, constraints,
+  updates atômicos e outbox. `rating_sum` inteiro passou a ser a fonte exata para a
+  média, eliminando deriva de arredondamentos acumulados. Recomendações continuam
+  eventualmente consistentes; cada evento recompõe o estado atual sob advisory lock,
+  portanto evento atrasado não restaura um snapshot antigo. O teste integrado com dois
+  consumidores executou cinco repetições de 50 usuários concorrentes e comprovou, em
+  todas elas, 50 likes/reviews únicos, soma 149, média 2,98, outbox e filas drenadas,
+  DLQ zero e ranking final igual à referência sequencial. Ver `docs/consistency.md`.
 
-- [ ] **Etapa 7 — Tolerância a falhas demonstrável**
-  Durante uma fila de recomendações em processamento, derrubar propositalmente um
-  consumidor (por exemplo, `docker compose kill <serviço>`), mantendo outro ativo.
-  Verificar redelivery de mensagens sem ack, retry, retomada dos trabalhos e ausência
-  de perda de eventos ou efeitos duplicados. Repetir o teste com consumidor reiniciado;
-  coletar logs do broker, publicador e workers, além da conferência do banco antes e
-  depois. Documentar o que continua disponível e o que fica temporariamente atrasado.
+- [x] **Etapa 7 — Tolerância a falhas demonstrável**
+  Dois cenários isolados enviaram `SIGKILL` ao consumidor que mantinha uma mensagem
+  sem ACK. Antes do processamento, o sobrevivente processou o redelivery; depois do
+  commit e antes do ACK, reconheceu a duplicata sem repetir efeitos. Ambos terminaram
+  com outbox/fila drenadas, DLQ vazia, um job, ranking correto e dois consumidores.
+  Ver `docs/fault-tolerance.md` e `docs/evidence/stage7/latest/`.
 
-- [ ] **Etapa 8 — Benchmark e análise de gargalos**
-  Reaproveitar os scripts Locust e a medição da Entrega 1 como referência, sem
-  tratar resultados de ambientes diferentes como comparação direta. Fixar dataset,
-  hardware, versões, número de usuários, duração e pelo menos 5 repetições por cenário.
-  Medir latência (p50/p95), throughput, falhas, tempo por job, backlog da fila e
-  speedup sequencial vs. paralelo. Testar cargas crescentes e quantidades diferentes
-  de workers; publicar tabelas/gráficos e explicar onde a escala deixa de ajudar.
-  Registrar comandos, dados de teste e resultados em `docs/benchmark.md`.
+- [x] **Etapa 8 — Benchmark e análise de gargalos**
+  O benchmark isolado executou 40/40 rodadas válidas: três cargas e cinco topologias,
+  sempre com cinco repetições. Publicou latência, throughput HTTP/jobs, backlog,
+  drenagem, CPU/memória, invariantes, JSON/CSV e gráficos. A análise mostrou saturação
+  em 100 usuários e que pool/consumidores adicionais não superam 1×1 sob o advisory
+  lock global e a disputa de recursos do host. Ver `docs/benchmark.md`.
 
 - [ ] **Etapa 9 — Relatórios e registro do uso de IA**
+  Estado parcial: arquitetura, comunicação, execução, riscos, paralelismo, consistência,
+  falha ao vivo, benchmark e registros de IA das etapas 1–8 estão documentados. Falta a
+  revisão consolidada final da entrega.
   Revisar `README.md` com setup, execução, diagrama, decisões e roteiro de testes.
   Documentar arquitetura/mensageria, trecho paralelo, metodologia e interpretação do
   benchmark, modelo de consistência e teste de falha com logs. Atualizar `ai-log/`
@@ -160,17 +173,17 @@ microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
 
 ## Critérios de aceite — Exceeding (32/32)
 
-- [ ] **Arquitetura distribuída (4/4):** todos os fluxos funcionam entre serviços
+- [x] **Arquitetura distribuída (4/4):** todos os fluxos funcionam entre serviços
   separados; diagrama completo e justificativa de cada responsabilidade.
-- [ ] **Comunicação assíncrona (4/4):** broker desacopla produtores/consumidores;
+- [x] **Comunicação assíncrona (4/4):** broker desacopla produtores/consumidores;
   mensagens persistem e são reprocessadas após lentidão ou reinício, sem perdas.
-- [ ] **Paralelismo (4/4):** tarefa pesada fica mais rápida que a versão sequencial;
+- [x] **Paralelismo (4/4):** tarefa pesada fica mais rápida que a versão sequencial;
   números comprovam ganho, causa e limite de escalabilidade.
-- [ ] **Benchmark (4/4):** métricas, ferramenta, dados, repetições e ambiente claros;
+- [x] **Benchmark (4/4):** métricas, ferramenta, dados, repetições e ambiente claros;
   resultados interpretados à luz da arquitetura, com gargalo identificado.
-- [ ] **Consistência (4/4):** modelo escolhido e justificado; atualização simultânea
+- [x] **Consistência (4/4):** modelo escolhido e justificado; atualização simultânea
   ou conflito demonstrado e resolvido corretamente.
-- [ ] **Tolerância a falhas (4/4):** nó/consumidor derrubado ao vivo; operação continua
+- [x] **Tolerância a falhas (4/4):** nó/consumidor derrubado ao vivo; operação continua
   ou se recupera automaticamente, sem perda de dados e com logs.
 - [ ] **Uso de IA (4/4):** diário detalhado de prompts, decisões e correções; equipe
   domina e explica todo o código, inclusive partes auxiliadas por IA.

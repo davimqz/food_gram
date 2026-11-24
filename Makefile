@@ -8,7 +8,7 @@ PIP_AUDIT := backend/.venv/bin/pip-audit
 PYTEST := backend/.venv/bin/pytest
 ALEMBIC := backend/.venv/bin/alembic
 
-.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend verify-frontend verify loadtest-like-safe loadtest-like-unsafe loadtest-mvp-smoke loadtest-mvp-10 loadtest-mvp-50 loadtest-mvp-100
+.PHONY: bootstrap-backend lint-backend typecheck-backend test-backend security-backend migration-check verify-backend verify-frontend verify loadtest-like-safe loadtest-like-unsafe loadtest-mvp-smoke loadtest-mvp-10 loadtest-mvp-50 loadtest-mvp-100 benchmark-recommendations-smoke benchmark-recommendations consistency-smoke consistency-demo fault-tolerance-smoke fault-tolerance-demo benchmark-distributed-smoke benchmark-distributed
 
 bootstrap-backend:
 	python3 -m venv backend/.venv
@@ -59,3 +59,27 @@ loadtest-mvp-50:
 
 loadtest-mvp-100:
 	LOADTEST_PROFILE=100 $(PYTHON) loadtest/run_mvp_load.py
+
+benchmark-recommendations-smoke:
+	cd backend && PARALLEL_BENCHMARK_PROFILE=smoke ../$(PYTHON) ../loadtest/run_recommendation_benchmark.py
+
+benchmark-recommendations:
+	cd backend && PARALLEL_BENCHMARK_PROFILE=full ../$(PYTHON) ../loadtest/run_recommendation_benchmark.py
+
+consistency-smoke:
+	CONSISTENCY_USERS=8 CONSISTENCY_REPETITIONS=1 $(PYTHON) loadtest/run_consistency_demo.py
+
+consistency-demo:
+	CONSISTENCY_USERS=50 CONSISTENCY_REPETITIONS=5 $(PYTHON) loadtest/run_consistency_demo.py
+
+fault-tolerance-smoke:
+	FAULT_DEMO_PROFILE=smoke FAULT_EVIDENCE_DIR=/tmp/foodgram-fault-smoke $(PYTHON) loadtest/fault_tolerance/run_demo.py
+
+fault-tolerance-demo:
+	FAULT_DEMO_PROFILE=full FAULT_EVIDENCE_DIR=docs/evidence/stage7/latest $(PYTHON) loadtest/fault_tolerance/run_demo.py
+
+benchmark-distributed-smoke:
+	DISTRIBUTED_BENCHMARK_PROFILE=smoke DISTRIBUTED_BENCHMARK_OUTPUT=/tmp/foodgram-benchmark-smoke $(PYTHON) loadtest/run_distributed_benchmark.py
+
+benchmark-distributed:
+	DISTRIBUTED_BENCHMARK_PROFILE=full DISTRIBUTED_BENCHMARK_OUTPUT=docs/evidence/stage8/latest $(PYTHON) loadtest/run_distributed_benchmark.py

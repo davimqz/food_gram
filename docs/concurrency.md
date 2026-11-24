@@ -1,8 +1,8 @@
 # Concorrência
 
-Escopo da Entrega 1: concorrência **local**, num nó só — múltiplas requisições
-simultâneas contra o mesmo backend/banco. Concorrência entre nós distribuídos é assunto
-de entrega futura.
+Este documento preserva as medições locais da Entrega 1 e registra as correções que
+continuam válidas. A demonstração entre API, PostgreSQL, RabbitMQ, publicador e dois
+consumidores da Entrega 2 está em [consistency.md](consistency.md).
 
 ## Onde a concorrência aparece de verdade
 
@@ -11,7 +11,7 @@ de entrega futura.
 | Duas avaliações simultâneas no mesmo restaurante | média calculada errada | transaction + update atômico |
 | Muitos likes simultâneos no mesmo restaurante | contador perdido (lost update) | `UPDATE ... SET like_count = like_count + 1` |
 | Duplo clique em like | like duplicado | UNIQUE constraint (`user_id, restaurant_id`) |
-| Atualização da recomendação | entrega duplicada ou worker cair antes do ACK | outbox + job idempotente + `XAUTOCLAIM` |
+| Atualização da recomendação | entrega duplicada ou worker cair antes do ACK | outbox + job idempotente + ACK manual |
 | Rankings globais recalculados juntos | deletes/inserts concorrentes | advisory lock transacional |
 | Vários pedidos de recomendação ao mesmo tempo | fila/worker sobrecarregado | worker pool com concorrência limitada |
 | Mesmo job de recomendação disparado duas vezes | processamento duplicado | idempotency key por job |
@@ -54,14 +54,17 @@ O resultado inseguro confirma o lost update: a constraint preserva as 20 linhas,
 requisições escrevem repetidamente o mesmo valor lido. A rota de produção incrementa o
 contador no banco e conserva as duas invariantes.
 
-## Recomendação: concorrência limitada e commit antes do ACK
+## Recomendação: commit antes do ACK e CPU paralela
 
-O consumidor aceita quatro jobs em voo por padrão. Como cada evento substitui o ranking
-de todos os usuários, a região de recomputação é serializada por um advisory lock do
-PostgreSQL; relay e leitura do stream continuam concorrentes. O `XACK` acontece somente
-após o commit de recomendações e de `processed_jobs`. Se o processo cair antes do ACK,
-outro consumidor recupera a mensagem após 60 segundos e o job idempotente evita repetir
-efeitos.
+Cada consumidor RabbitMQ aceita um job em voo. Como cada evento substitui o ranking de
+todos os usuários, o job usa um advisory lock do PostgreSQL; o score de usuários é
+dividido entre processos de CPU dentro dessa região. O ACK AMQP acontece somente após o
+commit de recomendações e de `processed_jobs`. Se o processo cair antes do ACK, outro
+consumidor recebe a mensagem e a chave idempotente evita repetir efeitos.
+
+Reviews simultâneas atualizam `rating_sum` e `rating_count` atomicamente e derivam a
+média desses inteiros, em vez de reconstruir soma a partir de uma média já arredondada.
+Isso preserva a média exata sob qualquer ordem de commits.
 
 ## Testes de carga (Etapa 9)
 
