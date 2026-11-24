@@ -61,10 +61,10 @@ loadtest-mvp-100:
 	LOADTEST_PROFILE=100 $(PYTHON) loadtest/run_mvp_load.py
 
 benchmark-recommendations-smoke:
-	cd backend && PARALLEL_BENCHMARK_PROFILE=smoke ../$(PYTHON) ../loadtest/run_recommendation_benchmark.py
+	PARALLEL_BENCHMARK_PROFILE=smoke $(PYTHON) loadtest/run_recommendation_benchmark.py
 
 benchmark-recommendations:
-	cd backend && PARALLEL_BENCHMARK_PROFILE=full ../$(PYTHON) ../loadtest/run_recommendation_benchmark.py
+	PARALLEL_BENCHMARK_PROFILE=full $(PYTHON) loadtest/run_recommendation_benchmark.py
 
 consistency-smoke:
 	CONSISTENCY_USERS=8 CONSISTENCY_REPETITIONS=1 $(PYTHON) loadtest/run_consistency_demo.py
