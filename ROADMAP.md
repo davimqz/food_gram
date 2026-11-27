@@ -71,8 +71,8 @@ consistência explícita e recuperação de falhas. A meta é demonstrar os 8 cr
 rubrica no nível **Exceeding (32/32)**, com testes e resultados reproduzíveis. Não criar
 microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
 
-**Estado verificado em 23/11/2026:** etapas 1–6 concluídas; a próxima etapa é a 7.
-As etapas 8–10 permanecem pendentes, embora a Etapa 5 já forneça parte da base do benchmark final.
+**Estado em 27/11/2026:** etapas 1–8 concluídas. Faltam a revisão final dos
+relatórios e do diário de IA (Etapa 9) e o ensaio e a demonstração (Etapa 10).
 A validação-base das etapas 1–4 foi feita no commit `b1a3255`, pelo workflow
 [Verify #45183336735](https://github.com/davimqz/food_gram/actions/runs/45183336735):
 os jobs `backend`, `frontend`, `e2e` e `distributed` passaram, incluindo o Compose real,

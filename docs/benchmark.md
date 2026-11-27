@@ -47,17 +47,22 @@ subiu de 25 para 670 ms e o pico de fila de 0 para 78. Em 100 usuários, adicion
 ainda aumenta throughput, porém com cauda e drenagem muito maiores: é o início da
 saturação, não escalabilidade linear.
 
-No grupo de topologia, mais processos aceleraram o cálculo isolado do job: em um
-consumidor, a mediana caiu de 1.895 ms (1 processo) para 1.142 ms (4 processos). Mesmo
-assim, o throughput HTTP caiu de 116,30 para 94,94 req/s e o p95 subiu de 170 para
-390 ms. O pool consome CPU/memória no mesmo host que API, banco e RabbitMQ; serialização
-do snapshot, criação de tarefas e disputa de recursos anulam o ganho local.
+No grupo de topologia, com um consumidor, a duração mediana do job caiu de 1.895 ms
+com 1 processo para 1.142 ms com 4 processos. Na mesma comparação, o throughput HTTP
+caiu de 116,30 para 94,94 req/s e o p95 subiu de 170 para 390 ms. O pool usa CPU e
+memória no mesmo host que a API, o banco e o RabbitMQ. A disputa por esses recursos
+pode contribuir para a piora HTTP observada.
 
-Dois consumidores também não superaram 1×1. Com 2×1, o job mediano chegou a 4.020 ms
-porque ambos calculam, mas o advisory lock global serializa a persistência/recomposição.
-O segundo consumidor adiciona concorrência de CPU, banco e broker sem permitir dois
-rankings gravados simultaneamente. Portanto, a melhor topologia sistêmica desta carga
-foi 1×1, embora 1×4 tenha o maior throughput do pipeline assíncrono isolado.
+Dois consumidores podem receber jobs simultaneamente. O consumidor adquire o
+`advisory lock` global antes de carregar o snapshot e o mantém até o fim da transação,
+serializando o recálculo completo. O paralelismo ocorre entre processos dentro do job
+que detém o lock. A duração registrada vai do recebimento ao commit e inclui a espera
+pelo lock. Com um processo por consumidor, a mediana passou de 1.895 ms em 1×1 para
+4.020 ms em 2×1. A medição inclui várias etapas do job e não isola o tempo de espera.
+
+Entre as topologias comparadas com 50 usuários, 1×1 teve o maior throughput HTTP
+(116,30 req/s) e o menor p95 mediano (170 ms). A topologia 1×4 teve o maior throughput
+do pipeline assíncrono (0,869 eventos/s).
 
 O benchmark de CPU da Etapa 5 continua válido: com dataset maior e apenas o cálculo
 puro, o pool obteve até 3,375x. Não há contradição nem comparação direta; esta medição

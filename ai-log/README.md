@@ -15,15 +15,22 @@
 > As rubricas de avaliação de cada milestone serão publicadas junto com o material da
 > respectiva aula.
 
-Ou seja: `food_gram` não é um projeto de uma entrega só. A Entrega 1 (arquitetura +
-protótipo single-node com concorrência local) é o escopo do `ROADMAP.md` atual — entregas
-futuras (distribuição, deploy, tolerância a falhas) vêm depois, como novas fases do
-roadmap, não como retrabalho da 1.
+O [roadmap](../ROADMAP.md) cobre as duas entregas. Os registros 01–09 acompanham
+o protótipo single-node e a concorrência local da Entrega 1. Os registros 10–12
+cobrem a mensageria, o paralelismo, a consistência, a recuperação de consumidores
+e o benchmark distribuído da Entrega 2.
 
 ## Convenção
 
-Um arquivo por etapa relevante do `ROADMAP.md`, numerado (`01-ideacao.md`,
-`02-...md`, ...). Cada entrada registra:
+Os registros da [Entrega 2](../ROADMAP.md#entrega-2--sistema-distribuído--comunicação-assíncrona--paralelismo)
+resumem o uso de IA por tema, com as decisões adotadas e links para as evidências:
+
+- [Arquitetura e mensageria](10-entrega2-arquitetura-mensageria.md)
+- [Paralelismo e consistência](11-entrega2-paralelismo-consistencia.md)
+- [Tolerância a falhas e benchmark](12-entrega2-falhas-benchmark.md)
+
+Os registros da Entrega 1 seguem o formato original, com um arquivo numerado por
+etapa relevante e os seguintes campos:
 
 | Campo | Descrição |
 |---|---|

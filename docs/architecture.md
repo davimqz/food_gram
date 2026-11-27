@@ -13,14 +13,16 @@ flowchart LR
     API -->|transação: review + outbox| DB[(PostgreSQL)]
     DB -->|eventos pendentes / SKIP LOCKED| Publisher[Publicador da outbox]
     Publisher -->|mensagem persistente / publisher confirm| Broker[(RabbitMQ / fila durável)]
-    Broker -->|manual ACK| W1[Consumidor 1]
-    Broker -->|manual ACK| W2[Consumidor 2]
+    Broker -->|entrega da mensagem| W1[Consumidor 1]
+    Broker -->|entrega da mensagem| W2[Consumidor 2]
     W1 -->|snapshot por blocos| P1[Pool de processos CPU]
     W2 -->|snapshot por blocos| P2[Pool de processos CPU]
     P1 -->|scores| W1
     P2 -->|scores| W2
     W1 -->|ranking + processed_jobs / commit| DB
     W2 -->|ranking + processed_jobs / commit| DB
+    W1 -->|ACK após commit| Broker
+    W2 -->|ACK após commit| Broker
     W1 -->|retry confirmado ou DLQ| Broker
     W2 -->|retry confirmado ou DLQ| Broker
     Migration[Alembic / execução única] --> DB
