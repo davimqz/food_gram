@@ -28,6 +28,7 @@ resumem o uso de IA por tema, com as decisões adotadas e links para as evidênc
 - [Arquitetura e mensageria](10-entrega2-arquitetura-mensageria.md)
 - [Paralelismo e consistência](11-entrega2-paralelismo-consistencia.md)
 - [Tolerância a falhas e benchmark](12-entrega2-falhas-benchmark.md)
+- [Correções após o ensaio local](13-entrega2-correcoes-ensaio.md)
 
 Os registros da Entrega 1 seguem o formato original, com um arquivo numerado por
 etapa relevante e os seguintes campos:

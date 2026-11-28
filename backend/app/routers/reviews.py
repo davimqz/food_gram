@@ -35,35 +35,34 @@ async def create_review(
         text=payload.text,
     )
     session.add(review)
-    await session.flush()
-    session.add(
-        OutboxEvent(
-            event_type="review.created",
-            aggregate_id=review.id,
-            payload={
-                "review_id": review.id,
-                "user_id": payload.user_id,
-                "restaurant_id": payload.restaurant_id,
-            },
-        )
-    )
-
-    # Sum and count are exact integers updated in one statement. The displayed average
-    # is derived from them, so concurrent reviews cannot lose updates and repeated
-    # two-decimal rounding cannot accumulate drift.
-    new_rating_sum = Restaurant.rating_sum + payload.rating
-    new_rating_count = Restaurant.rating_count + 1
-    await session.execute(
-        update(Restaurant)
-        .where(Restaurant.id == payload.restaurant_id)
-        .values(
-            rating_sum=new_rating_sum,
-            rating_count=new_rating_count,
-            rating_avg=cast(new_rating_sum, Numeric(10, 2)) / new_rating_count,
-        )
-    )
-
     try:
+        await session.flush()
+        session.add(
+            OutboxEvent(
+                event_type="review.created",
+                aggregate_id=review.id,
+                payload={
+                    "review_id": review.id,
+                    "user_id": payload.user_id,
+                    "restaurant_id": payload.restaurant_id,
+                },
+            )
+        )
+
+        # Sum and count are exact integers updated in one statement. The displayed
+        # average is derived from them, so concurrent reviews cannot lose updates and
+        # repeated two-decimal rounding cannot accumulate drift.
+        new_rating_sum = Restaurant.rating_sum + payload.rating
+        new_rating_count = Restaurant.rating_count + 1
+        await session.execute(
+            update(Restaurant)
+            .where(Restaurant.id == payload.restaurant_id)
+            .values(
+                rating_sum=new_rating_sum,
+                rating_count=new_rating_count,
+                rating_avg=cast(new_rating_sum, Numeric(10, 2)) / new_rating_count,
+            )
+        )
         await session.commit()
     except IntegrityError:
         # usuario/restaurante existiam na checagem acima mas foram apagados antes do

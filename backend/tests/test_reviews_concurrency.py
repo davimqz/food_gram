@@ -75,3 +75,55 @@ async def test_concurrent_reviews_do_not_lose_updates(real_client):
     finally:
         await real_client.delete(f"/restaurants/{restaurant_id}")
         await real_client.delete(f"/users/{user_id}")
+
+
+async def test_user_deletion_racing_new_activity_keeps_totals_exact(real_client):
+    restaurant_resp = await real_client.post(
+        "/restaurants",
+        json={
+            "name": "Race Bistro",
+            "cuisine": "regional",
+            "price_range": 2,
+            "address": "Rua Concorrente, 2",
+        },
+    )
+    restaurant_id = restaurant_resp.json()["id"]
+
+    try:
+        for round_number in range(5):
+            user_resp = await real_client.post(
+                "/users",
+                json={
+                    "username": f"race_{round_number}",
+                    "email": f"race_{round_number}@test.com",
+                    "display_name": "R",
+                },
+            )
+            user_id = user_resp.json()["id"]
+
+            def review(user_id=user_id):
+                return real_client.post(
+                    "/reviews",
+                    json={
+                        "user_id": user_id,
+                        "restaurant_id": restaurant_id,
+                        "rating": 4,
+                    },
+                )
+
+            results = await asyncio.gather(
+                *[review() for _ in range(5)],
+                real_client.delete(f"/users/{user_id}"),
+                real_client.post(
+                    f"/restaurants/{restaurant_id}/like", json={"user_id": user_id}
+                ),
+                *[review() for _ in range(5)],
+            )
+            assert {r.status_code for r in results} <= {201, 204, 404}
+
+            body = (await real_client.get(f"/restaurants/{restaurant_id}")).json()
+            assert body["rating_count"] == 0
+            assert float(body["rating_avg"]) == 0
+            assert body["like_count"] == 0
+    finally:
+        await real_client.delete(f"/restaurants/{restaurant_id}")

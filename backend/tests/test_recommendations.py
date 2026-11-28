@@ -1,9 +1,14 @@
+from dataclasses import replace
+
 import pytest
 from sqlalchemy import select
 
 from app.models import OutboxEvent, Restaurant
 from app.recommendations.engine import (
     NEUTRAL,
+    RecommendationSnapshot,
+    RestaurantSnapshot,
+    UserSnapshot,
     load_recommendation_snapshot,
     neighborhood_match,
     price_proximity,
@@ -11,6 +16,7 @@ from app.recommendations.engine import (
     restaurant_similarity,
     score_all_recommendations,
     score_recommendations,
+    score_recommendations_from_snapshot,
     split_user_ids,
 )
 from app.worker.recommendations import process_job_in_session
@@ -202,3 +208,36 @@ async def test_pending_and_missing_user_responses(client, db_session):
     assert response.json()["items"] == []
     assert response.json()["generated_at"] is not None
     assert (await client.get("/recommendations?user_id=999999")).status_code == 404
+
+
+def _snapshot(restaurant_votes: int) -> RecommendationSnapshot:
+    return RecommendationSnapshot(
+        users=(UserSnapshot(id=1, home_neighborhood="Centro"),),
+        restaurants=(
+            RestaurantSnapshot(
+                id=10,
+                cuisine="regional",
+                price_range=2,
+                neighborhood="Centro",
+                rating_avg=5.0 if restaurant_votes else 0.0,
+                rating_count=restaurant_votes,
+            ),
+        ),
+        reviews=((2, 99, 5),),
+    )
+
+
+def test_explanation_highlights_only_factors_backed_by_data():
+    [item] = score_recommendations_from_snapshot(_snapshot(0), 1)
+    assert item.factors["similar_users"] == NEUTRAL
+    assert item.factors["popularity"] > NEUTRAL
+    assert item.explanation == "Destaques: localização."
+
+    [item] = score_recommendations_from_snapshot(_snapshot(3), 1)
+    assert item.explanation == "Destaques: localização e popularidade."
+
+
+def test_explanation_admits_when_there_is_nothing_to_highlight():
+    snapshot = replace(_snapshot(0), users=(UserSnapshot(1, None),))
+    [item] = score_recommendations_from_snapshot(snapshot, 1)
+    assert item.explanation == "Ainda não há dados suficientes para destacar um motivo."

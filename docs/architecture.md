@@ -178,6 +178,10 @@ Todos os fatores são normalizados entre 0 e 1. Sinais pessoais indisponíveis r
 popularidade. Restaurantes já avaliados são excluídos e empates usam o menor ID para
 produzir sempre a mesma ordem.
 
+A explicação cita até dois fatores de maior contribuição, apenas entre os que ficam
+acima do neutro. A popularidade só é citada quando o restaurante tem avaliações. Sem
+nenhum fator nessas condições, o texto informa que ainda não há dados suficientes.
+
 Depois de `POST /reviews`, uma outbox transacional publica `review.created` no Redis
 Stream. O worker recalcula os 20 primeiros para todos os usuários e armazena score,
 fatores, contribuições e explicação. `GET /recommendations` só lê esse materializado e

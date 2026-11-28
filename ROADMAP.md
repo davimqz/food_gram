@@ -151,8 +151,9 @@ RabbitMQ, dois consumidores, integração com broker e Playwright contra os cont
   O benchmark isolado executou 40/40 rodadas válidas: três cargas e cinco topologias,
   sempre com cinco repetições. Publicou latência, throughput HTTP/jobs, backlog,
   drenagem, CPU/memória, invariantes, JSON/CSV e gráficos. A análise mostrou saturação
-  em 100 usuários e que pool/consumidores adicionais não superam 1×1 sob o advisory
-  lock global e a disputa de recursos do host. Ver `docs/benchmark.md`.
+  em 100 usuários. Com 50 usuários, 1×1 teve o maior throughput HTTP e o menor p95;
+  em eventos/s, 1×4 foi a melhor topologia, sob o advisory lock global e a disputa de
+  recursos do host. Ver `docs/benchmark.md`.
 
 - [ ] **Etapa 9 — Relatórios e registro do uso de IA**
   Estado parcial: arquitetura, comunicação, execução, riscos, paralelismo, consistência,

@@ -86,7 +86,9 @@ def _means(values: dict[tuple[int, int], list[int]]) -> dict[tuple[int, int], fl
     return {key: fmean(ratings) for key, ratings in values.items()}
 
 
-def _explanation(contributions: dict[str, float]) -> str:
+def _explanation(
+    factors: dict[str, float], contributions: dict[str, float], votes: int
+) -> str:
     labels = {
         "cuisine": "compatibilidade gastronômica",
         "similar_users": "avaliações de usuários semelhantes",
@@ -95,7 +97,15 @@ def _explanation(contributions: dict[str, float]) -> str:
         "price": "faixa de preço",
         "popularity": "popularidade",
     }
-    strongest = sorted(contributions, key=lambda key: (-contributions[key], key))[:2]
+    # Sem avaliacoes, a popularidade vem so da media global, nao do restaurante.
+    supported = [
+        key
+        for key in contributions
+        if factors[key] > NEUTRAL and (key != "popularity" or votes > 0)
+    ]
+    if not supported:
+        return "Ainda não há dados suficientes para destacar um motivo."
+    strongest = sorted(supported, key=lambda key: (-contributions[key], key))[:2]
     return "Destaques: " + " e ".join(labels[key] for key in strongest) + "."
 
 
@@ -228,7 +238,7 @@ def score_recommendations_from_snapshot(
                 total_score=total_score,
                 factors=factors,
                 contributions=contributions,
-                explanation=_explanation(contributions),
+                explanation=_explanation(factors, contributions, votes),
             )
         )
 

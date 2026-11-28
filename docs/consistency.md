@@ -36,6 +36,15 @@ As constraints garantem `rating_sum >= rating_count` e
 das reviews existentes. Uma sequência de 20 notas que fazia o algoritmo arredondado
 antigo terminar em 2,92 agora termina no valor exato 2,95.
 
+### Exclusão de usuário
+
+A exclusão bloqueia a linha do usuário (`SELECT ... FOR UPDATE`), desconta as notas e
+os likes dele dos contadores de cada restaurante e remove as linhas em cascata, tudo na
+mesma transação. Avaliações e likes simultâneos desse usuário esperam o lock e recebem
+404. O ranking dos demais usuários só reflete a exclusão no próximo recálculo, disparado
+por uma nova avaliação. Bancos em que usuários foram excluídos antes desta correção
+mantêm os contadores antigos, pois não há migração de reparo.
+
 ### Eventos fora de ordem
 
 O evento não transporta um ranking pronto. Sob um advisory lock transacional, qualquer

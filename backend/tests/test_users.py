@@ -117,3 +117,51 @@ async def test_delete_user(client):
 
     resp = await client.get(f"/users/{user_id}")
     assert resp.status_code == 404
+
+
+async def test_delete_user_removes_their_reviews_and_likes_from_totals(client):
+    ids = []
+    for name in ("leaver", "stayer"):
+        resp = await client.post(
+            "/users",
+            json={"username": name, "email": f"{name}@test.com", "display_name": name},
+        )
+        ids.append(resp.json()["id"])
+    leaver, stayer = ids
+    resp = await client.post(
+        "/restaurants",
+        json={
+            "name": "Totais",
+            "cuisine": "regional",
+            "price_range": 2,
+            "address": "Rua Teste",
+        },
+    )
+    restaurant_id = resp.json()["id"]
+    for user_id, rating in ((leaver, 5), (leaver, 4), (stayer, 2)):
+        await client.post(
+            "/reviews",
+            json={
+                "user_id": user_id,
+                "restaurant_id": restaurant_id,
+                "rating": rating,
+            },
+        )
+    for user_id in ids:
+        await client.post(
+            f"/restaurants/{restaurant_id}/like", json={"user_id": user_id}
+        )
+
+    assert (await client.delete(f"/users/{leaver}")).status_code == 204
+
+    body = (await client.get(f"/restaurants/{restaurant_id}")).json()
+    assert body["rating_count"] == 1
+    assert float(body["rating_avg"]) == 2
+    assert body["like_count"] == 1
+
+    assert (await client.delete(f"/users/{stayer}")).status_code == 204
+
+    body = (await client.get(f"/restaurants/{restaurant_id}")).json()
+    assert body["rating_count"] == 0
+    assert float(body["rating_avg"]) == 0
+    assert body["like_count"] == 0
