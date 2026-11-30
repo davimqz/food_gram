@@ -71,8 +71,8 @@ consistência explícita e recuperação de falhas. A meta é demonstrar os 8 cr
 rubrica no nível **Exceeding (32/32)**, com testes e resultados reproduzíveis. Não criar
 microsserviços sem necessidade nem antecipar funcionalidades fora do MVP.
 
-**Estado em 27/11/2026:** etapas 1–8 concluídas. Faltam a revisão final dos
-relatórios e do diário de IA (Etapa 9) e o ensaio e a demonstração (Etapa 10).
+**Estado em 29/11/2026:** etapas 1–9 concluídas. A Etapa 10 (demonstração final)
+acontece na apresentação oral.
 A validação-base das etapas 1–4 foi feita no commit `b1a3255`, pelo workflow
 [Verify #45183336735](https://github.com/davimqz/food_gram/actions/runs/45183336735):
 os jobs `backend`, `frontend`, `e2e` e `distributed` passaram, incluindo o Compose real,
@@ -155,10 +155,10 @@ RabbitMQ, dois consumidores, integração com broker e Playwright contra os cont
   em eventos/s, 1×4 foi a melhor topologia, sob o advisory lock global e a disputa de
   recursos do host. Ver `docs/benchmark.md`.
 
-- [ ] **Etapa 9 — Relatórios e registro do uso de IA**
-  Estado parcial: arquitetura, comunicação, execução, riscos, paralelismo, consistência,
-  falha ao vivo, benchmark e registros de IA das etapas 1–8 estão documentados. Falta a
-  revisão consolidada final da entrega.
+- [x] **Etapa 9 — Relatórios e registro do uso de IA**
+  Concluída em 29/11: relatório consolidado no `README.md`, documentação por tema em
+  `docs/` e registros de IA com pedidos resumidos, sugestões aceitas e recusadas e
+  validação em `ai-log/`.
   Revisar `README.md` com setup, execução, diagrama, decisões e roteiro de testes.
   Documentar arquitetura/mensageria, trecho paralelo, metodologia e interpretação do
   benchmark, modelo de consistência e teste de falha com logs. Atualizar `ai-log/`
@@ -186,7 +186,7 @@ RabbitMQ, dois consumidores, integração com broker e Playwright contra os cont
   ou conflito demonstrado e resolvido corretamente.
 - [x] **Tolerância a falhas (4/4):** nó/consumidor derrubado ao vivo; operação continua
   ou se recupera automaticamente, sem perda de dados e com logs.
-- [ ] **Uso de IA (4/4):** diário detalhado de prompts, decisões e correções; equipe
+- [x] **Uso de IA (4/4):** diário detalhado de prompts, decisões e correções; equipe
   domina e explica todo o código, inclusive partes auxiliadas por IA.
 - [ ] **Apresentação (4/4):** 10 minutos, todos os integrantes participam e respondem
   com domínio técnico às perguntas sobre o sistema.

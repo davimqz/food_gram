@@ -5,6 +5,16 @@
 A IA executou o ensaio local do sistema, apontou quatro problemas e, a pedido da
 equipe, escreveu as correções e os testes.
 
+## Pedido (resumo)
+
+Analisar e testar o projeto sem apagar dados e corrigir os erros encontrados.
+
+## Sugestões aceitas e recusadas
+
+| Situação | Sugestão | Justificativa |
+|---|---|---|
+| Aceito | As quatro correções listadas abaixo, cada uma com teste. | Os problemas foram reproduzidos no ensaio local. |
+
 ## Decisões e validação
 
 | Problema observado | Correção |

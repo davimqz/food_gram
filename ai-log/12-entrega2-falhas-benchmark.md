@@ -5,6 +5,17 @@
 A IA apoiou o planejamento da demonstração de recuperação, a definição dos
 cenários de carga e a organização dos resultados.
 
+## Pedido (resumo)
+
+Planejar uma demonstração de falha e medir o sistema sob carga.
+
+## Sugestões aceitas e recusadas
+
+| Situação | Sugestão | Justificativa |
+|---|---|---|
+| Aceito | Usar pausas controladas em um ambiente isolado. | Permite derrubar o consumidor no ponto desejado. |
+| Recusado | Remover proteções do consumidor para facilitar o teste. | O teste precisa observar o comportamento real do sistema. |
+
 ## Decisões e validação
 
 As demonstrações usaram ambientes isolados e pontos de pausa controlados para

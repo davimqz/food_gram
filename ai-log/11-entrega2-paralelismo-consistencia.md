@@ -5,6 +5,18 @@
 A IA apoiou a análise de opções para acelerar o cálculo de recomendações,
 a revisão das garantias de consistência e a preparação dos cenários de teste.
 
+## Pedido (resumo)
+
+Planejar o paralelismo do cálculo e verificar a consistência sob concorrência.
+
+## Sugestões aceitas e recusadas
+
+| Situação | Sugestão | Justificativa |
+|---|---|---|
+| Aceito | Usar processos no trecho intensivo em CPU. | Permite calcular usuários ao mesmo tempo, com saída equivalente à sequencial. |
+| Recusado | Usar threads nesse cálculo. | O GIL limita o paralelismo de código Python puro. |
+| Corrigido | Calcular a média a partir da soma exata das notas. | Um teste revelou desvio de arredondamento. |
+
 ## Decisões e validação
 
 O cálculo passou a usar um pool de processos, com a leitura e a gravação no
