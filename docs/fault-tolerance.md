@@ -35,15 +35,15 @@ resultado conferido (`[OK]` ou `[FALHOU]`). Usa um projeto Compose próprio
 (`foodgram-apresentacao`) e as portas padrão da interface, da API e do RabbitMQ.
 
 ```powershell
-.\loadtestault_tolerance\demo.ps1 preparar
+.\loadtest\fault_tolerance\demo.ps1 preparar
 ```
 
 ```powershell
-.\loadtestault_tolerance\demo.ps1 derrubar
+.\loadtest\fault_tolerance\demo.ps1 derrubar
 ```
 
 ```powershell
-.\loadtestault_tolerance\demo.ps1 parar
+.\loadtest\fault_tolerance\demo.ps1 parar
 ```
 
 ## Resultado medido em 23/11/2026
